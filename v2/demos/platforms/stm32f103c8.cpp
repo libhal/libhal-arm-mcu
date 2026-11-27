@@ -103,6 +103,17 @@ hal::static_ref<hal::steady_clock> wide_timer_clock()
   return tim1_tim4;
 }
 
+hal::static_ref<hal::rotation_sensor> rotation_sensor()
+{
+  // TIM3: A on PA6 (MicroMod CIPO, pin 64), B on PA7 (COPI, pin 62). 100
+  // pulses per turn is a guess: set the encoder's own.
+  static hal::stm32f1::quadrature_encoder<hal::stm32f1::peripheral::timer3,
+                                          hal::stm32f1::pa6,
+                                          hal::stm32f1::pa7>
+    encoder(100.0f);
+  return encoder;
+}
+
 hal::static_ref<hal::output_pin> status_led()
 {
   static hal::stm32f1::output_pin led({ .port = 'C', .pin = 13 });

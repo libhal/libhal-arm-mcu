@@ -165,6 +165,14 @@ void route_timer_interrupt(u8 p_index, timer_handler p_handler, void* p_object)
   cortex_m::enable_interrupt(timer_routes[p_index].interrupt, &timer_isr);
 }
 
+void route_timer_compare_interrupt(u8 p_index,
+                                   timer_handler p_handler,
+                                   void* p_object)
+{
+  timer_slots[p_index] = { .handler = p_handler, .object = p_object };
+  cortex_m::enable_interrupt(timer_compare_interrupt(p_index), &timer_isr);
+}
+
 void apply_timer_remap(peripheral p_id, u32 p_value)
 {
   switch (p_id) {

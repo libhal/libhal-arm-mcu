@@ -12,9 +12,9 @@ yet are left out of the build: their lines in `CMakeLists.txt`,
 
 | Ported | Not yet ported |
 | --- | --- |
-| Cortex-M: interrupts, startup, system control, DWT counter (steady clock), SysTick timer, WFI waiter | `stm32_generic`: pwm |
-| `stm32_generic`: uart, spi, i2c, timer, quadrature encoder | STM32F1: pwm, usb |
-| STM32F1: constants, power, clock, pin, gpio, edge_triggered_interrupt (EXTI), dma, usart, independent_watchdog, adc, spi, i2c, can, timer, timer_clock_16bit, chained_32bit_timer_clock, quadrature_encoder | Demos: usb_cdc_raw, usb |
+| Cortex-M: interrupts, startup, system control, DWT counter (steady clock), SysTick timer, WFI waiter | STM32F1: pwm, usb |
+| `stm32_generic`: uart, spi, i2c, timer, pwm, quadrature encoder | Demos: usb_cdc_raw, usb |
+| STM32F1: constants, power, clock, pin, gpio, edge_triggered_interrupt (EXTI), dma, usart, independent_watchdog, adc, spi, i2c, can, timer, timer_clock_16bit, chained_32bit_timer_clock, quadrature_encoder | |
 | Demos: adc, blank, blinker, can, dma, edge_interrupt, gpio, i2c, quadrature_encoder, spi, timer, timer_clock, uart | |
 
 ## Changes from v4

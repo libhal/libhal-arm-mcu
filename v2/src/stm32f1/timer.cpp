@@ -16,6 +16,7 @@ module;
 
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 module hal.arm_mcu.stm32f1;
 
@@ -27,10 +28,53 @@ import hal.arm_mcu.stm32_generic;
 import :constants;
 import :power;
 import :clock;
+import :pin;
 import :timer;
 
 namespace hal::stm32f1 {
 namespace {
+// ---- Compile-time checks of the pin table ----------------------------------
+
+/// The remap value of the set `find_timer_pin_set()` picks
+template<usize Count>
+consteval u8 remap_for(peripheral p_id, std::array<pin, Count> const& p_pins)
+{
+  return timer_pin_sets[find_timer_pin_set<Count>(p_id, p_pins)].remap_value;
+}
+
+/// Whether a message reads `p_expected`
+consteval bool reads(compile_time_text const& p_text,
+                     std::string_view p_expected)
+{
+  return std::string_view(p_text.data(), p_text.size()) == p_expected;
+}
+
+static_assert(remap_for<2>(peripheral::timer3, { pa6, pb1 }) == 0b00);
+static_assert(remap_for<2>(peripheral::timer3, { pb4, pb1 }) == 0b10);
+static_assert(remap_for<1>(peripheral::timer2, { pb10 }) == 0b10);
+static_assert(remap_for<2>(peripheral::timer2, { pa15, pb11 }) == 0b11);
+static_assert(find_timer_pin_set<2>(peripheral::timer3, { pa6, pb4 }) ==
+              timer_pin_sets.size());
+static_assert(find_timer_pin_set<1>(peripheral::timer6, { pa6 }) ==
+              timer_pin_sets.size());
+static_assert(
+  timer_pin_sets[find_encoder_pin_set(peripheral::timer2, pa15, pb3)]
+    .remap_value == 0b01);
+static_assert(find_encoder_pin_set(peripheral::timer3, pa7, pa6) ==
+              timer_pin_sets.size());
+static_assert(has_duplicate_pins<2>({ pb1, pb1 }));
+static_assert(not has_duplicate_pins<2>({ pb0, pb1 }));
+static_assert(reads(timer_pins_message(peripheral::timer2, 2, "Rule."),
+                    "TIM2 has these pins, CH1 and CH2, one remap per group: "
+                    "PA0 PA1 | PA15 PB3. Rule."));
+static_assert(reads(timer_pins_message(peripheral::timer4, 4, "Rule."),
+                    "TIM4 has these pins, CH1 to CH4, one remap per group: "
+                    "PB6 PB7 PB8 PB9 | PD12 PD13 PD14 PD15. Rule."));
+static_assert(reads(timer_pins_message(peripheral::timer6, 4, "Rule."),
+                    "TIM6 has no channel pins"));
+static_assert(reads(missing_pin_message<2>(pa6, { pb4, pb1 }),
+                    "PA6 isn't one of this pwm's pins: PB4 PB1"));
+
 /// What each timer's update interrupt calls
 struct timer_slot
 {
@@ -91,6 +135,27 @@ void route_timer_interrupt(u8 p_index, timer_handler p_handler, void* p_object)
 {
   timer_slots[p_index] = { .handler = p_handler, .object = p_object };
   cortex_m::enable_interrupt(timer_routes[p_index].interrupt, &timer_isr);
+}
+
+void apply_timer_remap(peripheral p_id, u32 p_value)
+{
+  switch (p_id) {
+    case peripheral::timer1:
+      write_remap<pin_remap::tim1_rempap>(p_value);
+      break;
+    case peripheral::timer2:
+      write_remap<pin_remap::tim2_rempap>(p_value);
+      break;
+    case peripheral::timer3:
+      write_remap<pin_remap::tim3_rempap>(p_value);
+      break;
+    case peripheral::timer4:
+      write_remap<pin_remap::tim4_rempap>(p_value);
+      break;
+    default:
+      // TIM5 and TIM8 have no remap
+      break;
+  }
 }
 
 void* timer_address(u8 p_index)

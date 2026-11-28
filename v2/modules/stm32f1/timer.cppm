@@ -24,6 +24,7 @@ import hal.util;
 import hal.arm_mcu.stm32_generic;
 
 import :constants;
+import :pin;
 
 namespace hal::stm32f1 {
 /**
@@ -56,6 +57,294 @@ export enum class timer_pair : u8 {
 };
 
 // ---- Shared by the timer drivers, not exported ----------------------------
+
+/// A timer's channel pins for one AFIO remap, and the value for its MAPR field
+struct timer_pin_set
+{
+  peripheral id;
+  u8 remap_value;
+  std::array<pin, 4> channels;
+};
+
+/**
+ * @brief Every timer's channel pins, by remap (RM0008 Tables 43 to 46)
+ *
+ * The first set of a timer with all the pins someone asks for is the one used,
+ * so each timer's sets go from no remap to full remap. TIM1's partial remap is
+ * left out: it moves only ETR, BKIN and the complementary outputs, so its CH1
+ * to CH4 pins are the same as with no remap.
+ */
+constexpr std::array<timer_pin_set, 13> timer_pin_sets{ {
+  { .id = peripheral::timer1,
+    .remap_value = 0b00,
+    .channels = { pa8, pa9, pa10, pa11 } },
+  { .id = peripheral::timer1,
+    .remap_value = 0b11,
+    .channels = { pe9, pe11, pe13, pe14 } },
+  { .id = peripheral::timer2,
+    .remap_value = 0b00,
+    .channels = { pa0, pa1, pa2, pa3 } },
+  { .id = peripheral::timer2,
+    .remap_value = 0b01,
+    .channels = { pa15, pb3, pa2, pa3 } },
+  { .id = peripheral::timer2,
+    .remap_value = 0b10,
+    .channels = { pa0, pa1, pb10, pb11 } },
+  { .id = peripheral::timer2,
+    .remap_value = 0b11,
+    .channels = { pa15, pb3, pb10, pb11 } },
+  { .id = peripheral::timer3,
+    .remap_value = 0b00,
+    .channels = { pa6, pa7, pb0, pb1 } },
+  { .id = peripheral::timer3,
+    .remap_value = 0b10,
+    .channels = { pb4, pb5, pb0, pb1 } },
+  { .id = peripheral::timer3,
+    .remap_value = 0b11,
+    .channels = { pc6, pc7, pc8, pc9 } },
+  { .id = peripheral::timer4,
+    .remap_value = 0b0,
+    .channels = { pb6, pb7, pb8, pb9 } },
+  { .id = peripheral::timer4,
+    .remap_value = 0b1,
+    .channels = { pd12, pd13, pd14, pd15 } },
+  { .id = peripheral::timer5,
+    .remap_value = 0,
+    .channels = { pa0, pa1, pa2, pa3 } },
+  { .id = peripheral::timer8,
+    .remap_value = 0,
+    .channels = { pc6, pc7, pc8, pc9 } },
+} };
+
+/**
+ * @brief The index of the first set of a timer's channel pins with all of
+ * `p_pins`
+ *
+ * @param p_id - the timer
+ * @param p_pins - the pins, in any order
+ * @return usize - the index into `timer_pin_sets`, or its size if no set of
+ * the timer has every pin
+ */
+template<usize Count>
+constexpr usize find_timer_pin_set(peripheral p_id,
+                                   std::array<pin, Count> const& p_pins)
+{
+  for (usize index = 0; index < timer_pin_sets.size(); index++) {
+    auto const& set = timer_pin_sets[index];
+    if (set.id != p_id) {
+      continue;
+    }
+    bool has_all = true;
+    for (auto const& wanted : p_pins) {
+      bool found = false;
+      for (auto const& channel_pin : set.channels) {
+        found = found or (channel_pin == wanted);
+      }
+      has_all = has_all and found;
+    }
+    if (has_all) {
+      return index;
+    }
+  }
+  return timer_pin_sets.size();
+}
+
+/**
+ * @brief Whether a list of pins names any pin twice
+ *
+ * @param p_pins - the pins
+ * @return true - two entries are the same pin
+ */
+template<usize Count>
+constexpr bool has_duplicate_pins(std::array<pin, Count> const& p_pins)
+{
+  for (usize first = 0; first < Count; first++) {
+    for (usize second = first + 1; second < Count; second++) {
+      if (p_pins[first] == p_pins[second]) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * @brief The index of the first set of a timer's channel pins with `p_a` on
+ * CH1 and `p_b` on CH2
+ *
+ * @param p_id - the timer
+ * @param p_a - the CH1 pin
+ * @param p_b - the CH2 pin
+ * @return usize - the index into `timer_pin_sets`, or its size if no set of
+ * the timer has them
+ */
+constexpr usize find_encoder_pin_set(peripheral p_id, pin p_a, pin p_b)
+{
+  for (usize index = 0; index < timer_pin_sets.size(); index++) {
+    auto const& set = timer_pin_sets[index];
+    if ((set.id == p_id) and (set.channels[0] == p_a) and
+        (set.channels[1] == p_b)) {
+      return index;
+    }
+  }
+  return timer_pin_sets.size();
+}
+
+/// Text built at compile time, for a `static_assert` message
+class compile_time_text
+{
+public:
+  /// Add text, cutting it off when the buffer is full
+  constexpr void append(char const* p_text)
+  {
+    while ((*p_text != '\0') and (m_length < m_characters.size())) {
+      m_characters[m_length] = *p_text;
+      m_length++;
+      p_text++;
+    }
+  }
+
+  /// Add a pin's name, such as "PA15"
+  constexpr void append(pin p_pin)
+  {
+    std::array<char, 5> name{ 'P', static_cast<char>(p_pin.port) };
+    if (p_pin.pin < 10) {
+      name[2] = static_cast<char>('0' + p_pin.pin);
+    } else {
+      name[2] = '1';
+      name[3] = static_cast<char>('0' + (p_pin.pin - 10));
+    }
+    append(name.data());
+  }
+
+  /// The number of characters, for `static_assert`
+  [[nodiscard]] constexpr usize size() const
+  {
+    return m_length;
+  }
+
+  /// The characters, for `static_assert`
+  [[nodiscard]] constexpr char const* data() const
+  {
+    return m_characters.data();
+  }
+
+private:
+  std::array<char, 256> m_characters{};
+  usize m_length = 0;
+};
+
+/// A timer's name in the reference manual, such as "TIM3"
+constexpr char const* timer_name(peripheral p_id)
+{
+  switch (p_id) {
+    case peripheral::timer1:
+      return "TIM1";
+    case peripheral::timer2:
+      return "TIM2";
+    case peripheral::timer3:
+      return "TIM3";
+    case peripheral::timer4:
+      return "TIM4";
+    case peripheral::timer5:
+      return "TIM5";
+    case peripheral::timer6:
+      return "TIM6";
+    case peripheral::timer7:
+      return "TIM7";
+    case peripheral::timer8:
+      return "TIM8";
+    default:
+      return "This peripheral";
+  }
+}
+
+/**
+ * @brief Why some pins don't fit a timer: every remap's pins it has instead
+ *
+ * Such as "TIM3 has these pins, CH1 to CH4, one remap per group: PA6 PA7 PB0
+ * PB1 | PB4 PB5 PB0 PB1 | PC6 PC7 PC8 PC9. All of a pwm's pins must be in one
+ * group." A remap with the same pins as an earlier one is left out.
+ *
+ * @param p_id - the timer
+ * @param p_channels - how many channels the driver uses, from CH1: 1 to 4
+ * @param p_rule - the sentence after the pins, which says how they must fit
+ * @return compile_time_text - the message
+ */
+consteval compile_time_text timer_pins_message(peripheral p_id,
+                                               usize p_channels,
+                                               char const* p_rule)
+{
+  compile_time_text text;
+  text.append(timer_name(p_id));
+  usize groups = 0;
+  for (usize set_index = 0; set_index < timer_pin_sets.size(); set_index++) {
+    auto const& set = timer_pin_sets[set_index];
+    bool repeated = false;
+    for (usize earlier = 0; earlier < set_index; earlier++) {
+      auto const& other = timer_pin_sets[earlier];
+      bool same = (other.id == p_id);
+      for (usize index = 0; index < p_channels; index++) {
+        same = same and (other.channels[index] == set.channels[index]);
+      }
+      repeated = repeated or same;
+    }
+    if ((set.id != p_id) or repeated) {
+      continue;
+    }
+    if (groups == 0) {
+      // Such as "CH1 and CH2" or "CH1 to CH4"
+      std::array<char, 2> const last{ static_cast<char>('0' + p_channels) };
+      text.append(" has these pins, CH1");
+      text.append((p_channels == 2) ? " and CH" : " to CH");
+      text.append(last.data());
+      text.append(", one remap per group: ");
+    } else {
+      text.append(" | ");
+    }
+    for (usize index = 0; index < p_channels; index++) {
+      if (index != 0) {
+        text.append(" ");
+      }
+      text.append(set.channels[index]);
+    }
+    groups++;
+  }
+  if (groups == 0) {
+    text.append(" has no channel pins");
+  } else {
+    text.append(". ");
+    text.append(p_rule);
+  }
+  return text;
+}
+
+/**
+ * @brief Why a channel's pin doesn't fit its timer: the pins it has instead
+ *
+ * Such as "PA6 isn't one of this pwm's pins: PB4 PB1".
+ *
+ * @param p_pin - the channel's pin
+ * @param p_pins - the pwm's pins
+ * @return compile_time_text - the message
+ */
+template<usize Count>
+consteval compile_time_text missing_pin_message(
+  pin p_pin,
+  std::array<pin, Count> const& p_pins)
+{
+  compile_time_text text;
+  text.append(p_pin);
+  text.append(" isn't one of this pwm's pins:");
+  for (auto const& listed : p_pins) {
+    text.append(" ");
+    text.append(listed);
+  }
+  return text;
+}
+
+/// Write a timer's remap field in AFIO MAPR. AFIO must be powered on.
+void apply_timer_remap(peripheral p_id, u32 p_value);
 
 /// Where a timer lives and which interrupt reports its updates
 struct timer_route

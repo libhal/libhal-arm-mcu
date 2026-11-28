@@ -371,6 +371,26 @@ constexpr std::array<timer_route, 8> timer_routes{ {
     .address = 0x4001'3400 },
 } };
 
+/**
+ * @brief A timer's capture/compare interrupt
+ *
+ * TIM1 and TIM8 have their own; on the others it is the update interrupt.
+ *
+ * @param p_index - the timer's index in `timer_routes`
+ * @return irq - the interrupt
+ */
+constexpr irq timer_compare_interrupt(u8 p_index)
+{
+  switch (timer_routes[p_index].id) {
+    case peripheral::timer1:
+      return irq::tim1_cc;
+    case peripheral::timer8:
+      return irq::tim8_cc;
+    default:
+      return timer_routes[p_index].interrupt;
+  }
+}
+
 /// Called from a timer's interrupt with the object it was routed with
 using timer_handler = void (*)(void* p_object) noexcept;
 
@@ -384,11 +404,27 @@ using timer_handler = void (*)(void* p_object) noexcept;
  */
 u8 claim_timer(peripheral p_id);
 
-/// Stop routing the timer's interrupt, power it off and release it
+/**
+ * @brief Stop routing the timer's update interrupt, power it off and release
+ * it
+ *
+ * A driver that routed the capture/compare interrupt of TIM1 or TIM8, which
+ * have their own, disables it first.
+ */
 void release_timer(u8 p_index) noexcept;
 
 /// Send the timer's update interrupt to `p_handler(p_object)`, and enable it
 void route_timer_interrupt(u8 p_index, timer_handler p_handler, void* p_object);
+
+/**
+ * @brief Send the timer's capture/compare interrupt to `p_handler(p_object)`,
+ * and enable it
+ *
+ * See `timer_compare_interrupt()`.
+ */
+void route_timer_compare_interrupt(u8 p_index,
+                                   timer_handler p_handler,
+                                   void* p_object);
 
 /// The timer's base address
 void* timer_address(u8 p_index);

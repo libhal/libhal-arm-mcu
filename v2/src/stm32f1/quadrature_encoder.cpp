@@ -21,6 +21,7 @@ module hal.arm_mcu.stm32f1;
 
 import hal;
 import hal.util;
+import hal.arm_mcu.cortex_m;
 import hal.arm_mcu.stm32_generic;
 
 import :constants;
@@ -75,7 +76,7 @@ quadrature_encoder_base::quadrature_encoder_base(peripheral p_id,
     claim_pin(input);
     configure_pin(input, input_pull_up);
   }
-  route_timer_interrupt(m_index, &handle_update, this);
+  route_timer_compare_interrupt(m_index, &handle_update, this);
   m_counter.start();
 }
 
@@ -86,6 +87,9 @@ quadrature_encoder_base::~quadrature_encoder_base()
     reset_pin(input);
     release_pin(input);
   }
+  // TIM1 and TIM8 have a capture/compare interrupt of their own, which
+  // release_timer() leaves alone
+  cortex_m::disable_interrupt(timer_compare_interrupt(m_index));
   release_timer(m_index);
 }
 

@@ -118,12 +118,17 @@ private:
  * nothing until the debug port is switched to SWD only or off.
  *
  * The timer counts every edge of both inputs, four counts per pulse of one
- * output, and its update interrupt counts each wrap of the 16-bit counter,
- * so the count is 64 bits and `read()` never needs to be called on a
- * schedule. The interrupt comes once every 65,536 counts: 15 times a second
- * at 1 million counts a second. Both inputs have a 40 kOhm pull-up, for open
- * collector encoders, and a filter: an edge must hold for 8 timer clock
- * cycles, 111 ns at 72 MHz, to count.
+ * output. Its CH3 and CH4 compares interrupt whenever the 16-bit counter
+ * moves 16,384 counts from where the last interrupt left it, and each
+ * interrupt adds that movement to a 64-bit count. So `read()` never needs
+ * to be called on a schedule, and a shaft that jitters in place interrupts
+ * once at most. At steady speed the interrupt comes once every 16,384
+ * counts: 61 times a second at 1 million counts a second. Each interrupt
+ * must run before the shaft moves another 16,384 counts, which also bounds
+ * how long interrupts can stay masked. Both inputs have a 40 kOhm pull-up,
+ * for open collector encoders, and a filter: an edge must hold for 8 timer
+ * clock cycles, 111 ns at 72 MHz, to count. See
+ * `hal::stm32_generic::quadrature_counter`.
  *
  * Claims the whole timer: a timer that counts an encoder can't also run PWM
  * or count delays, since those use the same counter.

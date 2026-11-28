@@ -65,11 +65,11 @@ using timer_channel = hal::stm32_generic::timer_channel;
  * @brief One of a timer's channel pins: the timer, the channel, the pin, and
  * the AFIO remaps that put the channel on that pin
  *
- * Use the constants that follow, named for the timer and the pin:
- * `timer3_pb4` is TIM3's CH1 on PB4. Drivers such as `pwm` and
- * `quadrature_encoder` take them as template arguments, and check at compile
- * time that their pins fit together on one timer and one remap (RM0008 Tables
- * 43 to 46).
+ * Use the constants in the structs that follow, one per timer with channel
+ * pins (`timer1` to `timer5` and `timer8`), named for the pin: `timer3::pb4` is
+ * TIM3's CH1 on PB4. Drivers such as `pwm` and `quadrature_encoder` take them
+ * as template arguments, and check at compile time that their pins fit together
+ * on one timer and one remap (RM0008 Tables 43 to 46).
  *
  * TIM1's partial remap moves only ETR, BKIN and the complementary outputs, so
  * its CH1 to CH4 pins are the same as with no remap. TIM5 and TIM8 exist only
@@ -89,235 +89,259 @@ export struct timer_pin
   u8 remaps;
 };
 
-/**
- * @name Timer pins
- *
- * Every timer channel pin, named for the timer and the pin.
- */
-///@{
-/// TIM1 CH1 on PA8 (TIM1_REMAP = 0b00 or 0b01)
-export constexpr timer_pin timer1_pa8{ .timer = peripheral::timer1,
-                                       .channel = timer_channel::ch1,
-                                       .pin = pa8,
-                                       .remaps = 0b0011 };
-/// TIM1 CH2 on PA9 (TIM1_REMAP = 0b00 or 0b01)
-export constexpr timer_pin timer1_pa9{ .timer = peripheral::timer1,
-                                       .channel = timer_channel::ch2,
-                                       .pin = pa9,
-                                       .remaps = 0b0011 };
-/// TIM1 CH3 on PA10 (TIM1_REMAP = 0b00 or 0b01)
-export constexpr timer_pin timer1_pa10{ .timer = peripheral::timer1,
-                                        .channel = timer_channel::ch3,
-                                        .pin = pa10,
-                                        .remaps = 0b0011 };
-/// TIM1 CH4 on PA11 (TIM1_REMAP = 0b00 or 0b01)
-export constexpr timer_pin timer1_pa11{ .timer = peripheral::timer1,
-                                        .channel = timer_channel::ch4,
-                                        .pin = pa11,
-                                        .remaps = 0b0011 };
-/// TIM1 CH1 on PE9 (TIM1_REMAP = 0b11; 100- and 144-pin packages)
-export constexpr timer_pin timer1_pe9{ .timer = peripheral::timer1,
-                                       .channel = timer_channel::ch1,
-                                       .pin = pe9,
-                                       .remaps = 0b1000 };
-/// TIM1 CH2 on PE11 (TIM1_REMAP = 0b11; 100- and 144-pin packages)
-export constexpr timer_pin timer1_pe11{ .timer = peripheral::timer1,
-                                        .channel = timer_channel::ch2,
-                                        .pin = pe11,
-                                        .remaps = 0b1000 };
-/// TIM1 CH3 on PE13 (TIM1_REMAP = 0b11; 100- and 144-pin packages)
-export constexpr timer_pin timer1_pe13{ .timer = peripheral::timer1,
-                                        .channel = timer_channel::ch3,
-                                        .pin = pe13,
-                                        .remaps = 0b1000 };
-/// TIM1 CH4 on PE14 (TIM1_REMAP = 0b11; 100- and 144-pin packages)
-export constexpr timer_pin timer1_pe14{ .timer = peripheral::timer1,
-                                        .channel = timer_channel::ch4,
-                                        .pin = pe14,
-                                        .remaps = 0b1000 };
-/// TIM2 CH1 on PA0 (TIM2_REMAP = 0b00 or 0b10)
-export constexpr timer_pin timer2_pa0{ .timer = peripheral::timer2,
-                                       .channel = timer_channel::ch1,
-                                       .pin = pa0,
-                                       .remaps = 0b0101 };
-/// TIM2 CH2 on PA1 (TIM2_REMAP = 0b00 or 0b10)
-export constexpr timer_pin timer2_pa1{ .timer = peripheral::timer2,
-                                       .channel = timer_channel::ch2,
-                                       .pin = pa1,
-                                       .remaps = 0b0101 };
-/// TIM2 CH3 on PA2 (TIM2_REMAP = 0b00 or 0b01)
-export constexpr timer_pin timer2_pa2{ .timer = peripheral::timer2,
-                                       .channel = timer_channel::ch3,
-                                       .pin = pa2,
-                                       .remaps = 0b0011 };
-/// TIM2 CH4 on PA3 (TIM2_REMAP = 0b00 or 0b01)
-export constexpr timer_pin timer2_pa3{ .timer = peripheral::timer2,
-                                       .channel = timer_channel::ch4,
-                                       .pin = pa3,
-                                       .remaps = 0b0011 };
-/// TIM2 CH1 on PA15 (TIM2_REMAP = 0b01 or 0b11; a JTAG pin)
-export constexpr timer_pin timer2_pa15{ .timer = peripheral::timer2,
-                                        .channel = timer_channel::ch1,
-                                        .pin = pa15,
-                                        .remaps = 0b1010 };
-/// TIM2 CH2 on PB3 (TIM2_REMAP = 0b01 or 0b11; a JTAG pin)
-export constexpr timer_pin timer2_pb3{ .timer = peripheral::timer2,
-                                       .channel = timer_channel::ch2,
-                                       .pin = pb3,
-                                       .remaps = 0b1010 };
-/// TIM2 CH3 on PB10 (TIM2_REMAP = 0b10 or 0b11)
-export constexpr timer_pin timer2_pb10{ .timer = peripheral::timer2,
-                                        .channel = timer_channel::ch3,
-                                        .pin = pb10,
-                                        .remaps = 0b1100 };
-/// TIM2 CH4 on PB11 (TIM2_REMAP = 0b10 or 0b11)
-export constexpr timer_pin timer2_pb11{ .timer = peripheral::timer2,
-                                        .channel = timer_channel::ch4,
-                                        .pin = pb11,
-                                        .remaps = 0b1100 };
-/// TIM3 CH1 on PA6 (TIM3_REMAP = 0b00)
-export constexpr timer_pin timer3_pa6{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch1,
-                                       .pin = pa6,
-                                       .remaps = 0b0001 };
-/// TIM3 CH2 on PA7 (TIM3_REMAP = 0b00)
-export constexpr timer_pin timer3_pa7{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch2,
-                                       .pin = pa7,
-                                       .remaps = 0b0001 };
-/// TIM3 CH3 on PB0 (TIM3_REMAP = 0b00 or 0b10)
-export constexpr timer_pin timer3_pb0{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch3,
-                                       .pin = pb0,
-                                       .remaps = 0b0101 };
-/// TIM3 CH4 on PB1 (TIM3_REMAP = 0b00 or 0b10)
-export constexpr timer_pin timer3_pb1{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch4,
-                                       .pin = pb1,
-                                       .remaps = 0b0101 };
-/// TIM3 CH1 on PB4 (TIM3_REMAP = 0b10; a JTAG pin)
-export constexpr timer_pin timer3_pb4{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch1,
-                                       .pin = pb4,
-                                       .remaps = 0b0100 };
-/// TIM3 CH2 on PB5 (TIM3_REMAP = 0b10)
-export constexpr timer_pin timer3_pb5{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch2,
-                                       .pin = pb5,
-                                       .remaps = 0b0100 };
-/// TIM3 CH1 on PC6 (TIM3_REMAP = 0b11; 64-pin and larger packages)
-export constexpr timer_pin timer3_pc6{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch1,
-                                       .pin = pc6,
-                                       .remaps = 0b1000 };
-/// TIM3 CH2 on PC7 (TIM3_REMAP = 0b11; 64-pin and larger packages)
-export constexpr timer_pin timer3_pc7{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch2,
-                                       .pin = pc7,
-                                       .remaps = 0b1000 };
-/// TIM3 CH3 on PC8 (TIM3_REMAP = 0b11; 64-pin and larger packages)
-export constexpr timer_pin timer3_pc8{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch3,
-                                       .pin = pc8,
-                                       .remaps = 0b1000 };
-/// TIM3 CH4 on PC9 (TIM3_REMAP = 0b11; 64-pin and larger packages)
-export constexpr timer_pin timer3_pc9{ .timer = peripheral::timer3,
-                                       .channel = timer_channel::ch4,
-                                       .pin = pc9,
-                                       .remaps = 0b1000 };
-/// TIM4 CH1 on PB6 (TIM4_REMAP = 0b0)
-export constexpr timer_pin timer4_pb6{ .timer = peripheral::timer4,
-                                       .channel = timer_channel::ch1,
-                                       .pin = pb6,
-                                       .remaps = 0b0001 };
-/// TIM4 CH2 on PB7 (TIM4_REMAP = 0b0)
-export constexpr timer_pin timer4_pb7{ .timer = peripheral::timer4,
-                                       .channel = timer_channel::ch2,
-                                       .pin = pb7,
-                                       .remaps = 0b0001 };
-/// TIM4 CH3 on PB8 (TIM4_REMAP = 0b0)
-export constexpr timer_pin timer4_pb8{ .timer = peripheral::timer4,
-                                       .channel = timer_channel::ch3,
-                                       .pin = pb8,
-                                       .remaps = 0b0001 };
-/// TIM4 CH4 on PB9 (TIM4_REMAP = 0b0)
-export constexpr timer_pin timer4_pb9{ .timer = peripheral::timer4,
-                                       .channel = timer_channel::ch4,
-                                       .pin = pb9,
-                                       .remaps = 0b0001 };
-/// TIM4 CH1 on PD12 (TIM4_REMAP = 0b1; 100- and 144-pin packages)
-export constexpr timer_pin timer4_pd12{ .timer = peripheral::timer4,
-                                        .channel = timer_channel::ch1,
-                                        .pin = pd12,
-                                        .remaps = 0b0010 };
-/// TIM4 CH2 on PD13 (TIM4_REMAP = 0b1; 100- and 144-pin packages)
-export constexpr timer_pin timer4_pd13{ .timer = peripheral::timer4,
-                                        .channel = timer_channel::ch2,
-                                        .pin = pd13,
-                                        .remaps = 0b0010 };
-/// TIM4 CH3 on PD14 (TIM4_REMAP = 0b1; 100- and 144-pin packages)
-export constexpr timer_pin timer4_pd14{ .timer = peripheral::timer4,
-                                        .channel = timer_channel::ch3,
-                                        .pin = pd14,
-                                        .remaps = 0b0010 };
-/// TIM4 CH4 on PD15 (TIM4_REMAP = 0b1; 100- and 144-pin packages)
-export constexpr timer_pin timer4_pd15{ .timer = peripheral::timer4,
-                                        .channel = timer_channel::ch4,
-                                        .pin = pd15,
-                                        .remaps = 0b0010 };
-/// TIM5 CH1 on PA0 (high-density and larger parts)
-export constexpr timer_pin timer5_pa0{ .timer = peripheral::timer5,
-                                       .channel = timer_channel::ch1,
-                                       .pin = pa0,
-                                       .remaps = 0b0001 };
-/// TIM5 CH2 on PA1 (high-density and larger parts)
-export constexpr timer_pin timer5_pa1{ .timer = peripheral::timer5,
-                                       .channel = timer_channel::ch2,
-                                       .pin = pa1,
-                                       .remaps = 0b0001 };
-/// TIM5 CH3 on PA2 (high-density and larger parts)
-export constexpr timer_pin timer5_pa2{ .timer = peripheral::timer5,
-                                       .channel = timer_channel::ch3,
-                                       .pin = pa2,
-                                       .remaps = 0b0001 };
-/// TIM5 CH4 on PA3 (high-density and larger parts)
-export constexpr timer_pin timer5_pa3{ .timer = peripheral::timer5,
-                                       .channel = timer_channel::ch4,
-                                       .pin = pa3,
-                                       .remaps = 0b0001 };
-/// TIM8 CH1 on PC6 (high-density and larger parts)
-export constexpr timer_pin timer8_pc6{ .timer = peripheral::timer8,
-                                       .channel = timer_channel::ch1,
-                                       .pin = pc6,
-                                       .remaps = 0b0001 };
-/// TIM8 CH2 on PC7 (high-density and larger parts)
-export constexpr timer_pin timer8_pc7{ .timer = peripheral::timer8,
-                                       .channel = timer_channel::ch2,
-                                       .pin = pc7,
-                                       .remaps = 0b0001 };
-/// TIM8 CH3 on PC8 (high-density and larger parts)
-export constexpr timer_pin timer8_pc8{ .timer = peripheral::timer8,
-                                       .channel = timer_channel::ch3,
-                                       .pin = pc8,
-                                       .remaps = 0b0001 };
-/// TIM8 CH4 on PC9 (high-density and larger parts)
-export constexpr timer_pin timer8_pc9{ .timer = peripheral::timer8,
-                                       .channel = timer_channel::ch4,
-                                       .pin = pc9,
-                                       .remaps = 0b0001 };
-///@}
+/// TIM1's channel pins (RM0008 Tables 43 to 46)
+export struct timer1
+{
+  /// CH1 on PA8 (TIM1_REMAP = 0b00 or 0b01)
+  static constexpr timer_pin pa8{ .timer = peripheral::timer1,
+                                  .channel = timer_channel::ch1,
+                                  .pin = stm32f1::pa8,
+                                  .remaps = 0b0011 };
+  /// CH2 on PA9 (TIM1_REMAP = 0b00 or 0b01)
+  static constexpr timer_pin pa9{ .timer = peripheral::timer1,
+                                  .channel = timer_channel::ch2,
+                                  .pin = stm32f1::pa9,
+                                  .remaps = 0b0011 };
+  /// CH3 on PA10 (TIM1_REMAP = 0b00 or 0b01)
+  static constexpr timer_pin pa10{ .timer = peripheral::timer1,
+                                   .channel = timer_channel::ch3,
+                                   .pin = stm32f1::pa10,
+                                   .remaps = 0b0011 };
+  /// CH4 on PA11 (TIM1_REMAP = 0b00 or 0b01)
+  static constexpr timer_pin pa11{ .timer = peripheral::timer1,
+                                   .channel = timer_channel::ch4,
+                                   .pin = stm32f1::pa11,
+                                   .remaps = 0b0011 };
+  /// CH1 on PE9 (TIM1_REMAP = 0b11; 100- and 144-pin packages)
+  static constexpr timer_pin pe9{ .timer = peripheral::timer1,
+                                  .channel = timer_channel::ch1,
+                                  .pin = stm32f1::pe9,
+                                  .remaps = 0b1000 };
+  /// CH2 on PE11 (TIM1_REMAP = 0b11; 100- and 144-pin packages)
+  static constexpr timer_pin pe11{ .timer = peripheral::timer1,
+                                   .channel = timer_channel::ch2,
+                                   .pin = stm32f1::pe11,
+                                   .remaps = 0b1000 };
+  /// CH3 on PE13 (TIM1_REMAP = 0b11; 100- and 144-pin packages)
+  static constexpr timer_pin pe13{ .timer = peripheral::timer1,
+                                   .channel = timer_channel::ch3,
+                                   .pin = stm32f1::pe13,
+                                   .remaps = 0b1000 };
+  /// CH4 on PE14 (TIM1_REMAP = 0b11; 100- and 144-pin packages)
+  static constexpr timer_pin pe14{ .timer = peripheral::timer1,
+                                   .channel = timer_channel::ch4,
+                                   .pin = stm32f1::pe14,
+                                   .remaps = 0b1000 };
+};
+
+/// TIM2's channel pins (RM0008 Tables 43 to 46)
+export struct timer2
+{
+  /// CH1 on PA0 (TIM2_REMAP = 0b00 or 0b10)
+  static constexpr timer_pin pa0{ .timer = peripheral::timer2,
+                                  .channel = timer_channel::ch1,
+                                  .pin = stm32f1::pa0,
+                                  .remaps = 0b0101 };
+  /// CH2 on PA1 (TIM2_REMAP = 0b00 or 0b10)
+  static constexpr timer_pin pa1{ .timer = peripheral::timer2,
+                                  .channel = timer_channel::ch2,
+                                  .pin = stm32f1::pa1,
+                                  .remaps = 0b0101 };
+  /// CH3 on PA2 (TIM2_REMAP = 0b00 or 0b01)
+  static constexpr timer_pin pa2{ .timer = peripheral::timer2,
+                                  .channel = timer_channel::ch3,
+                                  .pin = stm32f1::pa2,
+                                  .remaps = 0b0011 };
+  /// CH4 on PA3 (TIM2_REMAP = 0b00 or 0b01)
+  static constexpr timer_pin pa3{ .timer = peripheral::timer2,
+                                  .channel = timer_channel::ch4,
+                                  .pin = stm32f1::pa3,
+                                  .remaps = 0b0011 };
+  /// CH1 on PA15 (TIM2_REMAP = 0b01 or 0b11; a JTAG pin)
+  static constexpr timer_pin pa15{ .timer = peripheral::timer2,
+                                   .channel = timer_channel::ch1,
+                                   .pin = stm32f1::pa15,
+                                   .remaps = 0b1010 };
+  /// CH2 on PB3 (TIM2_REMAP = 0b01 or 0b11; a JTAG pin)
+  static constexpr timer_pin pb3{ .timer = peripheral::timer2,
+                                  .channel = timer_channel::ch2,
+                                  .pin = stm32f1::pb3,
+                                  .remaps = 0b1010 };
+  /// CH3 on PB10 (TIM2_REMAP = 0b10 or 0b11)
+  static constexpr timer_pin pb10{ .timer = peripheral::timer2,
+                                   .channel = timer_channel::ch3,
+                                   .pin = stm32f1::pb10,
+                                   .remaps = 0b1100 };
+  /// CH4 on PB11 (TIM2_REMAP = 0b10 or 0b11)
+  static constexpr timer_pin pb11{ .timer = peripheral::timer2,
+                                   .channel = timer_channel::ch4,
+                                   .pin = stm32f1::pb11,
+                                   .remaps = 0b1100 };
+};
+
+/// TIM3's channel pins (RM0008 Tables 43 to 46)
+export struct timer3
+{
+  /// CH1 on PA6 (TIM3_REMAP = 0b00)
+  static constexpr timer_pin pa6{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch1,
+                                  .pin = stm32f1::pa6,
+                                  .remaps = 0b0001 };
+  /// CH2 on PA7 (TIM3_REMAP = 0b00)
+  static constexpr timer_pin pa7{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch2,
+                                  .pin = stm32f1::pa7,
+                                  .remaps = 0b0001 };
+  /// CH3 on PB0 (TIM3_REMAP = 0b00 or 0b10)
+  static constexpr timer_pin pb0{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch3,
+                                  .pin = stm32f1::pb0,
+                                  .remaps = 0b0101 };
+  /// CH4 on PB1 (TIM3_REMAP = 0b00 or 0b10)
+  static constexpr timer_pin pb1{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch4,
+                                  .pin = stm32f1::pb1,
+                                  .remaps = 0b0101 };
+  /// CH1 on PB4 (TIM3_REMAP = 0b10; a JTAG pin)
+  static constexpr timer_pin pb4{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch1,
+                                  .pin = stm32f1::pb4,
+                                  .remaps = 0b0100 };
+  /// CH2 on PB5 (TIM3_REMAP = 0b10)
+  static constexpr timer_pin pb5{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch2,
+                                  .pin = stm32f1::pb5,
+                                  .remaps = 0b0100 };
+  /// CH1 on PC6 (TIM3_REMAP = 0b11; 64-pin and larger packages)
+  static constexpr timer_pin pc6{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch1,
+                                  .pin = stm32f1::pc6,
+                                  .remaps = 0b1000 };
+  /// CH2 on PC7 (TIM3_REMAP = 0b11; 64-pin and larger packages)
+  static constexpr timer_pin pc7{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch2,
+                                  .pin = stm32f1::pc7,
+                                  .remaps = 0b1000 };
+  /// CH3 on PC8 (TIM3_REMAP = 0b11; 64-pin and larger packages)
+  static constexpr timer_pin pc8{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch3,
+                                  .pin = stm32f1::pc8,
+                                  .remaps = 0b1000 };
+  /// CH4 on PC9 (TIM3_REMAP = 0b11; 64-pin and larger packages)
+  static constexpr timer_pin pc9{ .timer = peripheral::timer3,
+                                  .channel = timer_channel::ch4,
+                                  .pin = stm32f1::pc9,
+                                  .remaps = 0b1000 };
+};
+
+/// TIM4's channel pins (RM0008 Tables 43 to 46)
+export struct timer4
+{
+  /// CH1 on PB6 (TIM4_REMAP = 0b0)
+  static constexpr timer_pin pb6{ .timer = peripheral::timer4,
+                                  .channel = timer_channel::ch1,
+                                  .pin = stm32f1::pb6,
+                                  .remaps = 0b0001 };
+  /// CH2 on PB7 (TIM4_REMAP = 0b0)
+  static constexpr timer_pin pb7{ .timer = peripheral::timer4,
+                                  .channel = timer_channel::ch2,
+                                  .pin = stm32f1::pb7,
+                                  .remaps = 0b0001 };
+  /// CH3 on PB8 (TIM4_REMAP = 0b0)
+  static constexpr timer_pin pb8{ .timer = peripheral::timer4,
+                                  .channel = timer_channel::ch3,
+                                  .pin = stm32f1::pb8,
+                                  .remaps = 0b0001 };
+  /// CH4 on PB9 (TIM4_REMAP = 0b0)
+  static constexpr timer_pin pb9{ .timer = peripheral::timer4,
+                                  .channel = timer_channel::ch4,
+                                  .pin = stm32f1::pb9,
+                                  .remaps = 0b0001 };
+  /// CH1 on PD12 (TIM4_REMAP = 0b1; 100- and 144-pin packages)
+  static constexpr timer_pin pd12{ .timer = peripheral::timer4,
+                                   .channel = timer_channel::ch1,
+                                   .pin = stm32f1::pd12,
+                                   .remaps = 0b0010 };
+  /// CH2 on PD13 (TIM4_REMAP = 0b1; 100- and 144-pin packages)
+  static constexpr timer_pin pd13{ .timer = peripheral::timer4,
+                                   .channel = timer_channel::ch2,
+                                   .pin = stm32f1::pd13,
+                                   .remaps = 0b0010 };
+  /// CH3 on PD14 (TIM4_REMAP = 0b1; 100- and 144-pin packages)
+  static constexpr timer_pin pd14{ .timer = peripheral::timer4,
+                                   .channel = timer_channel::ch3,
+                                   .pin = stm32f1::pd14,
+                                   .remaps = 0b0010 };
+  /// CH4 on PD15 (TIM4_REMAP = 0b1; 100- and 144-pin packages)
+  static constexpr timer_pin pd15{ .timer = peripheral::timer4,
+                                   .channel = timer_channel::ch4,
+                                   .pin = stm32f1::pd15,
+                                   .remaps = 0b0010 };
+};
+
+/// TIM5's channel pins (RM0008 Tables 43 to 46)
+export struct timer5
+{
+  /// CH1 on PA0 (high-density and larger parts)
+  static constexpr timer_pin pa0{ .timer = peripheral::timer5,
+                                  .channel = timer_channel::ch1,
+                                  .pin = stm32f1::pa0,
+                                  .remaps = 0b0001 };
+  /// CH2 on PA1 (high-density and larger parts)
+  static constexpr timer_pin pa1{ .timer = peripheral::timer5,
+                                  .channel = timer_channel::ch2,
+                                  .pin = stm32f1::pa1,
+                                  .remaps = 0b0001 };
+  /// CH3 on PA2 (high-density and larger parts)
+  static constexpr timer_pin pa2{ .timer = peripheral::timer5,
+                                  .channel = timer_channel::ch3,
+                                  .pin = stm32f1::pa2,
+                                  .remaps = 0b0001 };
+  /// CH4 on PA3 (high-density and larger parts)
+  static constexpr timer_pin pa3{ .timer = peripheral::timer5,
+                                  .channel = timer_channel::ch4,
+                                  .pin = stm32f1::pa3,
+                                  .remaps = 0b0001 };
+};
+
+/// TIM8's channel pins (RM0008 Tables 43 to 46)
+export struct timer8
+{
+  /// CH1 on PC6 (high-density and larger parts)
+  static constexpr timer_pin pc6{ .timer = peripheral::timer8,
+                                  .channel = timer_channel::ch1,
+                                  .pin = stm32f1::pc6,
+                                  .remaps = 0b0001 };
+  /// CH2 on PC7 (high-density and larger parts)
+  static constexpr timer_pin pc7{ .timer = peripheral::timer8,
+                                  .channel = timer_channel::ch2,
+                                  .pin = stm32f1::pc7,
+                                  .remaps = 0b0001 };
+  /// CH3 on PC8 (high-density and larger parts)
+  static constexpr timer_pin pc8{ .timer = peripheral::timer8,
+                                  .channel = timer_channel::ch3,
+                                  .pin = stm32f1::pc8,
+                                  .remaps = 0b0001 };
+  /// CH4 on PC9 (high-density and larger parts)
+  static constexpr timer_pin pc9{ .timer = peripheral::timer8,
+                                  .channel = timer_channel::ch4,
+                                  .pin = stm32f1::pc9,
+                                  .remaps = 0b0001 };
+};
 
 // ---- Shared by the timer drivers, not exported ----------------------------
 
 /// Every timer pin, for the compile-time lookups and messages
 constexpr std::array<timer_pin, 42> all_timer_pins{ {
-  timer1_pa8,  timer1_pa9,  timer1_pa10, timer1_pa11, timer1_pe9, timer1_pe11,
-  timer1_pe13, timer1_pe14, timer2_pa0,  timer2_pa1,  timer2_pa2, timer2_pa3,
-  timer2_pa15, timer2_pb3,  timer2_pb10, timer2_pb11, timer3_pa6, timer3_pa7,
-  timer3_pb0,  timer3_pb1,  timer3_pb4,  timer3_pb5,  timer3_pc6, timer3_pc7,
-  timer3_pc8,  timer3_pc9,  timer4_pb6,  timer4_pb7,  timer4_pb8, timer4_pb9,
-  timer4_pd12, timer4_pd13, timer4_pd14, timer4_pd15, timer5_pa0, timer5_pa1,
-  timer5_pa2,  timer5_pa3,  timer8_pc6,  timer8_pc7,  timer8_pc8, timer8_pc9,
+  timer1::pa8,  timer1::pa9,  timer1::pa10, timer1::pa11, timer1::pe9,
+  timer1::pe11, timer1::pe13, timer1::pe14, timer2::pa0,  timer2::pa1,
+  timer2::pa2,  timer2::pa3,  timer2::pa15, timer2::pb3,  timer2::pb10,
+  timer2::pb11, timer3::pa6,  timer3::pa7,  timer3::pb0,  timer3::pb1,
+  timer3::pb4,  timer3::pb5,  timer3::pc6,  timer3::pc7,  timer3::pc8,
+  timer3::pc9,  timer4::pb6,  timer4::pb7,  timer4::pb8,  timer4::pb9,
+  timer4::pd12, timer4::pd13, timer4::pd14, timer4::pd15, timer5::pa0,
+  timer5::pa1,  timer5::pa2,  timer5::pa3,  timer8::pc6,  timer8::pc7,
+  timer8::pc8,  timer8::pc9,
 } };
 
 /**

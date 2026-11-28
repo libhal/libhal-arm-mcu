@@ -69,19 +69,19 @@ consteval u8 remap_for(std::array<timer_pin, Count> const& p_pins)
   return first_remap(common_remaps<Count>(p_pins));
 }
 
-static_assert(remap_for<1>({ timer1_pa8 }) == 0b00);
-static_assert(remap_for<1>({ timer1_pe9 }) == 0b11);
-static_assert(remap_for<2>({ timer3_pa6, timer3_pb1 }) == 0b00);
-static_assert(remap_for<2>({ timer3_pb4, timer3_pb1 }) == 0b10);
-static_assert(remap_for<1>({ timer2_pb10 }) == 0b10);
-static_assert(remap_for<2>({ timer2_pa15, timer2_pb11 }) == 0b11);
-static_assert(remap_for<2>({ timer2_pa15, timer2_pb3 }) == 0b01);
-static_assert(remap_for<1>({ timer4_pd12 }) == 0b1);
-static_assert(common_remaps<2>({ timer3_pa6, timer3_pb4 }) == 0);
-static_assert(same_timer<2>({ timer3_pb4, timer3_pb1 }));
-static_assert(not same_timer<2>({ timer3_pb4, timer2_pa0 }));
-static_assert(has_duplicate_pins<2>({ timer3_pb1, timer3_pb1 }));
-static_assert(not has_duplicate_pins<2>({ timer3_pb0, timer3_pb1 }));
+static_assert(remap_for<1>({ timer1::pa8 }) == 0b00);
+static_assert(remap_for<1>({ timer1::pe9 }) == 0b11);
+static_assert(remap_for<2>({ timer3::pa6, timer3::pb1 }) == 0b00);
+static_assert(remap_for<2>({ timer3::pb4, timer3::pb1 }) == 0b10);
+static_assert(remap_for<1>({ timer2::pb10 }) == 0b10);
+static_assert(remap_for<2>({ timer2::pa15, timer2::pb11 }) == 0b11);
+static_assert(remap_for<2>({ timer2::pa15, timer2::pb3 }) == 0b01);
+static_assert(remap_for<1>({ timer4::pd12 }) == 0b1);
+static_assert(common_remaps<2>({ timer3::pa6, timer3::pb4 }) == 0);
+static_assert(same_timer<2>({ timer3::pb4, timer3::pb1 }));
+static_assert(not same_timer<2>({ timer3::pb4, timer2::pa0 }));
+static_assert(has_duplicate_pins<2>({ timer3::pb1, timer3::pb1 }));
+static_assert(not has_duplicate_pins<2>({ timer3::pb0, timer3::pb1 }));
 static_assert(timer_pins_message(peripheral::timer2, 2, "Rule.") ==
               "TIM2 has these pins, CH1 and CH2, one remap per group: "
               "PA0 PA1 | PA15 PB3. Rule.");
@@ -97,9 +97,10 @@ static_assert(timer_pins_message(peripheral::timer4, 4, "Rule.") ==
               "PB6 PB7 PB8 PB9 | PD12 PD13 PD14 PD15. Rule.");
 static_assert(timer_pins_message(peripheral::timer6, 4, "Rule.") ==
               "TIM6 has no channel pins");
-static_assert(timers_message<2>({ timer3_pb4, timer2_pa0 }) ==
+static_assert(timers_message<2>({ timer3::pb4, timer2::pa0 }) ==
               "These pins are on different timers: PB4 (TIM3) PA0 (TIM2)");
-static_assert(missing_pin_message<2>(timer3_pa6, { timer3_pb4, timer3_pb1 }) ==
+static_assert(missing_pin_message<2>(timer3::pa6,
+                                     { timer3::pb4, timer3::pb1 }) ==
               "PA6 isn't one of this pwm's pins: PB4 PB1");
 
 /// What each timer's update interrupt calls

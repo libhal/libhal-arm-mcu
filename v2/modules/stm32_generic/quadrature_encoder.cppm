@@ -22,41 +22,31 @@ import :registers;
 
 namespace hal::stm32_generic {
 /**
- * @brief Which way a quadrature counter wrapped, from its count just after
- *
- * The counter wraps from 65,535 to 0 counting up, and from 0 to 65,535
- * counting down. Read soon after the wrap, the count is near the end it
- * wrapped to. Using the count, not the direction bit, keeps a wrap right when
- * the shaft turns back right after it without crossing back.
- *
- * @param p_count - the counter, read after the wrap flag
- * @return i64 - +1 for a wrap counting up, -1 for one counting down
- */
-export [[nodiscard]] constexpr i64 quadrature_wrap(u32 p_count)
-{
-  return (p_count < 0x8000U) ? 1 : -1;
-}
-
-/**
- * @brief Combine a quadrature counter's wraps and count into one signed count
- *
- * @param p_wraps - net wraps: up wraps minus down wraps
- * @param p_count - the 16-bit counter
- * @return i64 - counts since the counter started at 0
- */
-export [[nodiscard]] constexpr i64 quadrature_position(i64 p_wraps, u32 p_count)
-{
-  return (p_wraps * 65'536) + static_cast<i64>(p_count);
-}
-
-/**
  * @brief A quadrature encoder count shared by the STM32 timers
  *
  * Runs the timer in encoder mode 3: the counter counts every edge of both
  * TI1 and TI2, four counts per encoder pulse, up or down by which input leads.
- * The 16-bit counter wraps, raising an update interrupt. The platform driver
- * calls `update()` from that interrupt, which counts the wrap, and `count()`
- * combines the wraps with the counter into a signed 64-bit count.
+ *
+ * The 16-bit counter is never written while it counts, so no edge is ever
+ * lost. Instead, the counter keeps a checkpoint: the counter's value when the
+ * position was last brought up to date. CH3 and CH4 compare against points
+ * 16,384 counts above and below it, and when the counter reaches either, the
+ * platform driver calls `update()` from the timer's capture/compare
+ * interrupt. That adds the counts since the checkpoint to the 64-bit position
+ * and moves the checkpoint, and both compare points, to where the counter is.
+ *
+ * So after any interrupt, the next one is 16,384 counts of travel away in
+ * either direction. A shaft that jitters, even right at a compare point,
+ * interrupts once at most. At steady speed it interrupts once every 16,384
+ * counts: 61 times a second at 1 million counts a second.
+ *
+ * The counts since the checkpoint are the counter's difference from it, read
+ * as a signed 16-bit number. That is exact as long as the counter moves less
+ * than 32,768 counts from the checkpoint before the next `update()`, which
+ * leaves 16,384 counts of travel for interrupt latency.
+ *
+ * TIM1 and TIM8 have a capture/compare interrupt separate from their update
+ * interrupt; the others have one interrupt for everything.
  *
  * This class is meant to only be used by platform libraries or drivers.
  */
@@ -80,18 +70,18 @@ public:
    *
    * Both inputs are filtered: an edge must hold for 8 timer clock cycles to
    * count, 111 ns at 72 MHz.
+   *
+   * @pre The timer is powered on.
    */
   void start() noexcept
   {
     stop();
-    m_wraps = 0;
+    m_position = 0;
+    m_checkpoint = 0;
 
-    // Only raise an update interrupt when the counter wraps, not on the
-    // update generated below.
     bit_modify(m_reg->control_register)
       .clear<control::center_aligned_mode>()
-      .clear<control::one_pulse_mode>()
-      .set<control::update_request_source>();
+      .clear<control::one_pulse_mode>();
     // CC1S = CC2S = 0b01: IC1 on TI1 and IC2 on TI2, each with the filter
     m_reg->capture_compare_mode_register = bit_value<u32>(0)
                                              .insert<mode::cc1_select>(0b01U)
@@ -99,6 +89,9 @@ public:
                                              .insert<mode::cc2_select>(0b01U)
                                              .insert<mode::ic2_filter>(filter)
                                              .get();
+    // CH3 and CH4: output compare, frozen (OCxM = 0b000), no preload, so a
+    // new compare value applies at once. Their outputs stay off.
+    m_reg->capture_compare_mode_register_2 = 0;
     // CC1P = CC2P = 0: count the inputs as they are, not inverted
     m_reg->cc_enable_register = 0;
     bit_modify(m_reg->peripheral_control_register)
@@ -108,55 +101,64 @@ public:
     // Load the prescaler, then start from 0
     m_reg->event_generator_register = update_generation.value<u32>();
     m_reg->counter_register = 0;
-    clear_wrap_flag();
-    bit_modify(m_reg->interrupt_enable_register).set<update_interrupt_enable>();
+    set_compares(0);
+    clear_compare_flags();
+    bit_modify(m_reg->interrupt_enable_register)
+      .set<compare_3_interrupt_enable>()
+      .set<compare_4_interrupt_enable>();
     bit_modify(m_reg->control_register).set<control::counter_enable>();
   }
 
-  /// Stop counting. `count()` keeps returning the last count.
+  /**
+   * @brief Stop counting. `count()` keeps returning the last count.
+   *
+   * @pre The timer is powered on.
+   */
   void stop() noexcept
   {
     bit_modify(m_reg->control_register).clear<control::counter_enable>();
     bit_modify(m_reg->interrupt_enable_register)
-      .clear<update_interrupt_enable>();
+      .clear<compare_3_interrupt_enable>()
+      .clear<compare_4_interrupt_enable>();
   }
 
   /**
-   * @brief Handle the update interrupt: count a wrap
+   * @brief Handle the capture/compare interrupt: move the checkpoint
    *
-   * Call from the timer's update interrupt. Does nothing if the interrupt
-   * wasn't a wrap.
+   * Call from the timer's capture/compare interrupt. Calling it at any other
+   * time is harmless: it only brings the position up to date.
+   *
+   * @pre The timer is powered on.
    */
   void update() noexcept
   {
     // Masked so a higher-priority interrupt calling count() can't see the
-    // flag cleared before the wrap is counted.
+    // position and checkpoint from different moments.
     cortex_m::interrupt_mask_guard const mask;
-    count_pending_wrap();
+    auto const counter = read_counter();
+    m_position = m_position + counts_since(m_checkpoint, counter);
+    m_checkpoint = counter;
+    set_compares(counter);
+    // After the new compare values, so a flag the old ones raised since the
+    // read doesn't call this again. The new ones are 16,384 counts away.
+    clear_compare_flags();
   }
 
   /**
    * @brief Counts since `start()`: four per encoder pulse, signed
    *
    * Safe to call from any context, including with interrupts masked, as long
-   * as the shaft doesn't cross the counter's wrap point and back while they
-   * are.
+   * as the counter moves less than 32,768 counts from the checkpoint before
+   * `update()` runs. With interrupts masked, that is at least 16,384 counts
+   * of travel.
    *
    * @return i64 - counts since the counter started
+   * @pre The timer is powered on.
    */
   [[nodiscard]] i64 count() noexcept
   {
     cortex_m::interrupt_mask_guard const mask;
-    while (true) {
-      auto const counter = m_reg->counter_register & 0xFFFFU;
-      // A wrap after this read leaves the flag clear here, so the counter
-      // read above comes before it, matching m_wraps.
-      if (not count_pending_wrap()) {
-        return quadrature_position(m_wraps, counter);
-      }
-      // A wrap came before or during the read: it is counted now, so read
-      // the counter again.
-    }
+    return m_position + counts_since(m_checkpoint, read_counter());
   }
 
 private:
@@ -164,7 +166,6 @@ private:
   struct control
   {
     static constexpr auto counter_enable = hal::bit_mask::from<0>();
-    static constexpr auto update_request_source = hal::bit_mask::from<2>();
     static constexpr auto one_pulse_mode = hal::bit_mask::from<3>();
     static constexpr auto center_aligned_mode = hal::bit_mask::from<5, 6>();
   };
@@ -182,33 +183,51 @@ private:
   static constexpr u32 encoder_mode_3 = 0b011;
   /// ICxF = 0b0011: sample at the timer clock, 8 samples must agree
   static constexpr u32 filter = 0b0011;
-  /// UIE in TIMx_DIER
-  static constexpr auto update_interrupt_enable = hal::bit_mask::from<0>();
-  /// UIF in TIMx_SR
-  static constexpr auto update_interrupt_flag = hal::bit_mask::from<0>();
+  /// CC3IE and CC4IE in TIMx_DIER
+  static constexpr auto compare_3_interrupt_enable = hal::bit_mask::from<3>();
+  static constexpr auto compare_4_interrupt_enable = hal::bit_mask::from<4>();
+  /// CC3IF and CC4IF in TIMx_SR
+  static constexpr auto compare_flags = hal::bit_mask::from<3, 4>();
   /// UG in TIMx_EGR
   static constexpr auto update_generation = hal::bit_mask::from<0>();
+  /// How far the compare points are from the checkpoint, in counts
+  static constexpr u32 compare_distance = 16'384;
 
-  /// Count a wrap if one is waiting. Call with interrupts masked.
-  bool count_pending_wrap() noexcept
+  /**
+   * @brief The counts from the checkpoint to the counter, signed
+   *
+   * The difference, modulo 65,536, read as a signed 16-bit number.
+   */
+  static i64 counts_since(u32 p_checkpoint, u32 p_counter) noexcept
   {
-    if (not bit_is_set<update_interrupt_flag>(m_reg->status_register)) {
-      return false;
-    }
-    clear_wrap_flag();
-    // Read after the flag, so the count is from after the wrap
-    m_wraps = m_wraps + quadrature_wrap(m_reg->counter_register & 0xFFFFU);
-    return true;
+    auto const difference = (p_counter - p_checkpoint) & 0xFFFFU;
+    return (difference < 0x8000U) ? static_cast<i64>(difference)
+                                  : (static_cast<i64>(difference) - 65'536);
   }
 
-  void clear_wrap_flag() noexcept
+  u32 read_counter() noexcept
+  {
+    return m_reg->counter_register & 0xFFFFU;
+  }
+
+  /// Compare 16,384 counts above and below `p_checkpoint`
+  void set_compares(u32 p_checkpoint) noexcept
+  {
+    m_reg->capture_compare_register_3 =
+      (p_checkpoint + compare_distance) & 0xFFFFU;
+    m_reg->capture_compare_register_4 =
+      (p_checkpoint - compare_distance) & 0xFFFFU;
+  }
+
+  void clear_compare_flags() noexcept
   {
     // The status flags are cleared by writing 0. Writing 1 leaves them as
-    // they are, so only UIF clears.
-    m_reg->status_register = ~update_interrupt_flag.value<u32>();
+    // they are, so only CC3IF and CC4IF clear.
+    m_reg->status_register = ~compare_flags.value<u32>();
   }
 
   timer_reg* m_reg;
-  i64 volatile m_wraps = 0;
+  i64 volatile m_position = 0;
+  u32 volatile m_checkpoint = 0;
 };
 }  // namespace hal::stm32_generic

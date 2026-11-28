@@ -85,7 +85,7 @@ private:
  *
  * ```cpp
  * using namespace hal::stm32f1;
- * quadrature_encoder<timer3_pa6, timer3_pa7> wheel(1'000);  // 1,000 lines
+ * quadrature_encoder<timer3::pa6, timer3::pa7> wheel(1'000);  // 1,000 lines
  * auto const counts = wheel.read();                         // i64, exact
  * auto const turns = hal::to_revolutions(counts, wheel.scale());
  * ```
@@ -158,36 +158,36 @@ private:
 ///@{
 /// TIM1 on PA8 and PA9
 export using timer1_pa8_pa9_encoder =
-  quadrature_encoder<timer1_pa8, timer1_pa9>;
+  quadrature_encoder<timer1::pa8, timer1::pa9>;
 /// TIM1 on PE9 and PE11 (100- and 144-pin packages)
 export using timer1_pe9_pe11_encoder =
-  quadrature_encoder<timer1_pe9, timer1_pe11>;
+  quadrature_encoder<timer1::pe9, timer1::pe11>;
 /// TIM2 on PA0 and PA1
 export using timer2_pa0_pa1_encoder =
-  quadrature_encoder<timer2_pa0, timer2_pa1>;
+  quadrature_encoder<timer2::pa0, timer2::pa1>;
 /// TIM2 on PA15 and PB3 (JTAG pins)
 export using timer2_pa15_pb3_encoder =
-  quadrature_encoder<timer2_pa15, timer2_pb3>;
+  quadrature_encoder<timer2::pa15, timer2::pb3>;
 /// TIM3 on PA6 and PA7
 export using timer3_pa6_pa7_encoder =
-  quadrature_encoder<timer3_pa6, timer3_pa7>;
+  quadrature_encoder<timer3::pa6, timer3::pa7>;
 /// TIM3 on PB4 and PB5 (PB4 is a JTAG pin)
 export using timer3_pb4_pb5_encoder =
-  quadrature_encoder<timer3_pb4, timer3_pb5>;
+  quadrature_encoder<timer3::pb4, timer3::pb5>;
 /// TIM3 on PC6 and PC7 (64-pin and larger packages)
 export using timer3_pc6_pc7_encoder =
-  quadrature_encoder<timer3_pc6, timer3_pc7>;
+  quadrature_encoder<timer3::pc6, timer3::pc7>;
 /// TIM4 on PB6 and PB7
 export using timer4_pb6_pb7_encoder =
-  quadrature_encoder<timer4_pb6, timer4_pb7>;
+  quadrature_encoder<timer4::pb6, timer4::pb7>;
 /// TIM4 on PD12 and PD13 (100- and 144-pin packages)
 export using timer4_pd12_pd13_encoder =
-  quadrature_encoder<timer4_pd12, timer4_pd13>;
+  quadrature_encoder<timer4::pd12, timer4::pd13>;
 /// TIM5 on PA0 and PA1 (high-density and larger parts)
 export using timer5_pa0_pa1_encoder =
-  quadrature_encoder<timer5_pa0, timer5_pa1>;
+  quadrature_encoder<timer5::pa0, timer5::pa1>;
 /// TIM8 on PC6 and PC7 (high-density and larger parts)
 export using timer8_pc6_pc7_encoder =
-  quadrature_encoder<timer8_pc6, timer8_pc7>;
+  quadrature_encoder<timer8::pc6, timer8::pc7>;
 ///@}
 }  // namespace hal::stm32f1

@@ -26,6 +26,29 @@ void pin_test()
   using namespace boost::ut;
   using hal::stm32f1::pin;
 
+  "named pins match their port and number"_test = []() {
+    // Setup
+    constexpr pin first{ .port = 'A', .pin = 0 };
+    constexpr pin led{ .port = 'C', .pin = 13 };
+    constexpr pin last{ .port = 'G', .pin = 15 };
+
+    // Exercise + Verify
+    expect(hal::stm32f1::pa0 == first);
+    expect(hal::stm32f1::pc13 == led);
+    expect(hal::stm32f1::pg15 == last);
+  };
+
+  "pins differing in port or number aren't equal"_test = []() {
+    // Setup
+    constexpr pin pa1{ .port = 'A', .pin = 1 };
+    constexpr pin pb0{ .port = 'B', .pin = 0 };
+
+    // Exercise + Verify
+    expect(not(hal::stm32f1::pa0 == pa1));
+    expect(not(hal::stm32f1::pa0 == pb0));
+    expect(hal::stm32f1::pa0 != pb0);
+  };
+
   "claim then release frees the pin"_test = []() {
     // Setup
     constexpr pin led{ .port = 'C', .pin = 13 };

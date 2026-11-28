@@ -42,7 +42,7 @@ libhal_add_library(arm-mcu
         modules/stm32_generic/registers.cppm
         modules/stm32_generic/dma.cppm
         modules/stm32_generic/i2c.cppm
-        # modules/stm32_generic/pwm.cppm
+        modules/stm32_generic/pwm.cppm
         modules/stm32_generic/quadrature_encoder.cppm
         modules/stm32_generic/spi.cppm
         modules/stm32_generic/timer.cppm
@@ -179,6 +179,7 @@ libhal_add_tests(arm-mcu
         i2c
         pin
         power
+        stm32_generic/pwm
         stm32_generic/quadrature_encoder
         spi
         stm32_generic/timer

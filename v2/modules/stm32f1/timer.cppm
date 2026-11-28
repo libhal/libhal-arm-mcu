@@ -407,8 +407,11 @@ constexpr bool has_duplicate_pins(std::array<timer_pin, Count> const& p_pins)
   return false;
 }
 
+// The message builders below are consteval, so the std::string they use only
+// ever exists while compiling: nothing here can reach the device.
+
 /// A pin's name, such as "PA15", for a `static_assert` message
-constexpr std::string pin_name(pin p_pin)
+consteval std::string pin_name(pin p_pin)
 {
   std::string name{ 'P', static_cast<char>(p_pin.port) };
   if (p_pin.pin >= 10) {
@@ -419,7 +422,7 @@ constexpr std::string pin_name(pin p_pin)
 }
 
 /// A timer's name in the reference manual, such as "TIM3"
-constexpr char const* timer_name(peripheral p_id)
+consteval char const* timer_name(peripheral p_id)
 {
   switch (p_id) {
     case peripheral::timer1:
@@ -455,7 +458,7 @@ constexpr char const* timer_name(peripheral p_id)
  * @param p_rule - the sentence after the pins, which says how they must fit
  * @return std::string - the message
  */
-constexpr std::string timer_pins_message(peripheral p_id,
+consteval std::string timer_pins_message(peripheral p_id,
                                          usize p_channels,
                                          char const* p_rule)
 {
@@ -522,7 +525,7 @@ constexpr std::string timer_pins_message(peripheral p_id,
  * @return std::string - the message
  */
 template<usize Count>
-constexpr std::string timers_message(std::array<timer_pin, Count> const& p_pins)
+consteval std::string timers_message(std::array<timer_pin, Count> const& p_pins)
 {
   std::string text = "These pins are on different timers:";
   for (auto const& each : p_pins) {
@@ -545,7 +548,7 @@ constexpr std::string timers_message(std::array<timer_pin, Count> const& p_pins)
  * @return std::string - the message
  */
 template<usize Count>
-constexpr std::string missing_pin_message(
+consteval std::string missing_pin_message(
   timer_pin p_pin,
   std::array<timer_pin, Count> const& p_pins)
 {

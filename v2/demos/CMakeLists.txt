@@ -69,6 +69,8 @@ set(DEMOS
     i2c
     spi
     stacktrace
+    timer
+    timer_clock
     uart
 )
 

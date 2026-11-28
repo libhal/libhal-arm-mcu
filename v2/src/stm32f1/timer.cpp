@@ -34,37 +34,72 @@ namespace hal::stm32f1 {
 namespace {
 // ---- Compile-time checks of the pin table ----------------------------------
 
-/// The remap value of the set `find_timer_pin_set()` picks
-template<usize Count>
-consteval u8 remap_for(peripheral p_id, std::array<pin, Count> const& p_pins)
+/// In every remap of every timer, each channel has exactly one pin
+consteval bool every_remap_has_one_pin_per_channel()
 {
-  return timer_pin_sets[find_timer_pin_set<Count>(p_id, p_pins)].remap_value;
+  for (auto const& timer : all_timer_pins) {
+    for (u8 remap = 0; remap < 4; remap++) {
+      if ((timer.remaps & (1U << remap)) == 0) {
+        continue;
+      }
+      for (u8 channel = 0; channel < 4; channel++) {
+        int pins = 0;
+        for (auto const& each : all_timer_pins) {
+          if ((each.timer == timer.timer) and
+              (hal::value(each.channel) == channel) and
+              ((each.remaps & (1U << remap)) != 0)) {
+            pins++;
+          }
+        }
+        if (pins != 1) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
 }
 
-static_assert(remap_for<2>(peripheral::timer3, { pa6, pb1 }) == 0b00);
-static_assert(remap_for<2>(peripheral::timer3, { pb4, pb1 }) == 0b10);
-static_assert(remap_for<1>(peripheral::timer2, { pb10 }) == 0b10);
-static_assert(remap_for<2>(peripheral::timer2, { pa15, pb11 }) == 0b11);
-static_assert(find_timer_pin_set<2>(peripheral::timer3, { pa6, pb4 }) ==
-              timer_pin_sets.size());
-static_assert(find_timer_pin_set<1>(peripheral::timer6, { pa6 }) ==
-              timer_pin_sets.size());
-static_assert(
-  timer_pin_sets[find_encoder_pin_set(peripheral::timer2, pa15, pb3)]
-    .remap_value == 0b01);
-static_assert(find_encoder_pin_set(peripheral::timer3, pa7, pa6) ==
-              timer_pin_sets.size());
-static_assert(has_duplicate_pins<2>({ pb1, pb1 }));
-static_assert(not has_duplicate_pins<2>({ pb0, pb1 }));
+static_assert(every_remap_has_one_pin_per_channel());
+
+/// The remap value a set of pins gets
+template<usize Count>
+consteval u8 remap_for(std::array<timer_pin, Count> const& p_pins)
+{
+  return first_remap(common_remaps<Count>(p_pins));
+}
+
+static_assert(remap_for<1>({ timer1_pa8 }) == 0b00);
+static_assert(remap_for<1>({ timer1_pe9 }) == 0b11);
+static_assert(remap_for<2>({ timer3_pa6, timer3_pb1 }) == 0b00);
+static_assert(remap_for<2>({ timer3_pb4, timer3_pb1 }) == 0b10);
+static_assert(remap_for<1>({ timer2_pb10 }) == 0b10);
+static_assert(remap_for<2>({ timer2_pa15, timer2_pb11 }) == 0b11);
+static_assert(remap_for<2>({ timer2_pa15, timer2_pb3 }) == 0b01);
+static_assert(remap_for<1>({ timer4_pd12 }) == 0b1);
+static_assert(common_remaps<2>({ timer3_pa6, timer3_pb4 }) == 0);
+static_assert(same_timer<2>({ timer3_pb4, timer3_pb1 }));
+static_assert(not same_timer<2>({ timer3_pb4, timer2_pa0 }));
+static_assert(has_duplicate_pins<2>({ timer3_pb1, timer3_pb1 }));
+static_assert(not has_duplicate_pins<2>({ timer3_pb0, timer3_pb1 }));
 static_assert(timer_pins_message(peripheral::timer2, 2, "Rule.") ==
               "TIM2 has these pins, CH1 and CH2, one remap per group: "
               "PA0 PA1 | PA15 PB3. Rule.");
+static_assert(timer_pins_message(peripheral::timer2, 4, "Rule.") ==
+              "TIM2 has these pins, CH1 to CH4, one remap per group: "
+              "PA0 PA1 PA2 PA3 | PA15 PB3 PA2 PA3 | PA0 PA1 PB10 PB11 | "
+              "PA15 PB3 PB10 PB11. Rule.");
+static_assert(timer_pins_message(peripheral::timer1, 4, "Rule.") ==
+              "TIM1 has these pins, CH1 to CH4, one remap per group: "
+              "PA8 PA9 PA10 PA11 | PE9 PE11 PE13 PE14. Rule.");
 static_assert(timer_pins_message(peripheral::timer4, 4, "Rule.") ==
               "TIM4 has these pins, CH1 to CH4, one remap per group: "
               "PB6 PB7 PB8 PB9 | PD12 PD13 PD14 PD15. Rule.");
 static_assert(timer_pins_message(peripheral::timer6, 4, "Rule.") ==
               "TIM6 has no channel pins");
-static_assert(missing_pin_message<2>(pa6, { pb4, pb1 }) ==
+static_assert(timers_message<2>({ timer3_pb4, timer2_pa0 }) ==
+              "These pins are on different timers: PB4 (TIM3) PA0 (TIM2)");
+static_assert(missing_pin_message<2>(timer3_pa6, { timer3_pb4, timer3_pb1 }) ==
               "PA6 isn't one of this pwm's pins: PB4 PB1");
 
 /// What each timer's update interrupt calls

@@ -15,7 +15,7 @@
 module;
 
 #include <array>
-#include <cmath>
+#include <type_traits>
 
 module hal.arm_mcu.stm32f1;
 
@@ -32,15 +32,30 @@ import :quadrature_encoder;
 
 namespace hal::stm32f1 {
 namespace {
-/// @throws hal::argument_out_of_domain - if it isn't positive and finite
-float counts_per_revolution(float p_pulses_per_revolution)
+// Every alias names a pair the driver accepts: instantiating each one, as
+// is_constructible_v does, runs its pin checks.
+static_assert(std::is_constructible_v<timer1_pa8_pa9_encoder, u32>);
+static_assert(std::is_constructible_v<timer1_pe9_pe11_encoder, u32>);
+static_assert(std::is_constructible_v<timer2_pa0_pa1_encoder, u32>);
+static_assert(std::is_constructible_v<timer2_pa15_pb3_encoder, u32>);
+static_assert(std::is_constructible_v<timer3_pa6_pa7_encoder, u32>);
+static_assert(std::is_constructible_v<timer3_pb4_pb5_encoder, u32>);
+static_assert(std::is_constructible_v<timer3_pc6_pc7_encoder, u32>);
+static_assert(std::is_constructible_v<timer4_pb6_pb7_encoder, u32>);
+static_assert(std::is_constructible_v<timer4_pd12_pd13_encoder, u32>);
+static_assert(std::is_constructible_v<timer5_pa0_pa1_encoder, u32>);
+static_assert(std::is_constructible_v<timer8_pc6_pc7_encoder, u32>);
+
+/// @throws hal::argument_out_of_domain - if it is 0, or its counts don't fit
+u32 counts_per_revolution(u32 p_pulses_per_revolution)
 {
-  if (not std::isfinite(p_pulses_per_revolution) or
-      (p_pulses_per_revolution <= 0.0f)) {
+  // Encoder mode 3 counts both edges of both outputs: four per pulse
+  constexpr u32 most_pulses = 0xFFFF'FFFFU / 4U;
+  if ((p_pulses_per_revolution == 0) or
+      (p_pulses_per_revolution > most_pulses)) {
     throw hal::argument_out_of_domain(nullptr);
   }
-  // Encoder mode 3 counts both edges of both outputs
-  return p_pulses_per_revolution * 4.0f;
+  return p_pulses_per_revolution * 4U;
 }
 
 /**
@@ -50,28 +65,28 @@ float counts_per_revolution(float p_pulses_per_revolution)
  *
  * @throws hal::device_or_resource_busy - if either pin is claimed
  */
-std::array<pin, 2> free_pins(std::array<pin, 2> p_pins)
+std::array<pin, 2> free_pins(std::array<timer_pin, 2> p_pins)
 {
-  if (is_pin_claimed(p_pins[0]) or is_pin_claimed(p_pins[1])) {
+  if (is_pin_claimed(p_pins[0].pin) or is_pin_claimed(p_pins[1].pin)) {
     throw hal::device_or_resource_busy(nullptr);
   }
-  return p_pins;
+  return { p_pins[0].pin, p_pins[1].pin };
 }
 }  // namespace
 
-quadrature_encoder_base::quadrature_encoder_base(peripheral p_id,
-                                                 u8 p_remap_value,
-                                                 std::array<pin, 2> p_pins,
-                                                 float p_pulses_per_revolution)
+quadrature_encoder_base::quadrature_encoder_base(
+  u8 p_remap_value,
+  std::array<timer_pin, 2> p_pins,
+  u32 p_pulses_per_revolution)
   : m_counts_per_revolution(counts_per_revolution(p_pulses_per_revolution))
   , m_pins(free_pins(p_pins))
   // The last call that can throw, so nothing needs undoing after it
-  , m_index(claim_timer(p_id))
+  , m_index(claim_timer(p_pins[0].timer))
   , m_counter(timer_address(m_index))
 {
   // AFIO is shared, so it is powered on, never claimed.
   power_on(peripheral::afio);
-  apply_timer_remap(p_id, p_remap_value);
+  apply_timer_remap(timer_routes[m_index].id, p_remap_value);
   for (auto const& input : m_pins) {
     claim_pin(input);
     configure_pin(input, input_pull_up);
@@ -98,15 +113,13 @@ void quadrature_encoder_base::handle_update(void* p_self) noexcept
   static_cast<quadrature_encoder_base*>(p_self)->m_counter.update();
 }
 
-i64 quadrature_encoder_base::count()
+i64 quadrature_encoder_base::driver_read()
 {
   return m_counter.count();
 }
 
-hal::revolutions quadrature_encoder_base::driver_read()
+hal::rotation_scale quadrature_encoder_base::driver_scale()
 {
-  auto const turns =
-    static_cast<float>(m_counter.count()) / m_counts_per_revolution;
-  return turns * mp_units::angular::revolution;
+  return { .counts = m_counts_per_revolution, .revolutions = 1 };
 }
 }  // namespace hal::stm32f1

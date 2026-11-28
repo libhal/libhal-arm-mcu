@@ -16,7 +16,6 @@ module;
 
 #include <array>
 #include <cstdint>
-#include <string_view>
 
 module hal.arm_mcu.stm32f1;
 
@@ -42,13 +41,6 @@ consteval u8 remap_for(peripheral p_id, std::array<pin, Count> const& p_pins)
   return timer_pin_sets[find_timer_pin_set<Count>(p_id, p_pins)].remap_value;
 }
 
-/// Whether a message reads `p_expected`
-consteval bool reads(compile_time_text const& p_text,
-                     std::string_view p_expected)
-{
-  return std::string_view(p_text.data(), p_text.size()) == p_expected;
-}
-
 static_assert(remap_for<2>(peripheral::timer3, { pa6, pb1 }) == 0b00);
 static_assert(remap_for<2>(peripheral::timer3, { pb4, pb1 }) == 0b10);
 static_assert(remap_for<1>(peripheral::timer2, { pb10 }) == 0b10);
@@ -64,16 +56,16 @@ static_assert(find_encoder_pin_set(peripheral::timer3, pa7, pa6) ==
               timer_pin_sets.size());
 static_assert(has_duplicate_pins<2>({ pb1, pb1 }));
 static_assert(not has_duplicate_pins<2>({ pb0, pb1 }));
-static_assert(reads(timer_pins_message(peripheral::timer2, 2, "Rule."),
-                    "TIM2 has these pins, CH1 and CH2, one remap per group: "
-                    "PA0 PA1 | PA15 PB3. Rule."));
-static_assert(reads(timer_pins_message(peripheral::timer4, 4, "Rule."),
-                    "TIM4 has these pins, CH1 to CH4, one remap per group: "
-                    "PB6 PB7 PB8 PB9 | PD12 PD13 PD14 PD15. Rule."));
-static_assert(reads(timer_pins_message(peripheral::timer6, 4, "Rule."),
-                    "TIM6 has no channel pins"));
-static_assert(reads(missing_pin_message<2>(pa6, { pb4, pb1 }),
-                    "PA6 isn't one of this pwm's pins: PB4 PB1"));
+static_assert(timer_pins_message(peripheral::timer2, 2, "Rule.") ==
+              "TIM2 has these pins, CH1 and CH2, one remap per group: "
+              "PA0 PA1 | PA15 PB3. Rule.");
+static_assert(timer_pins_message(peripheral::timer4, 4, "Rule.") ==
+              "TIM4 has these pins, CH1 to CH4, one remap per group: "
+              "PB6 PB7 PB8 PB9 | PD12 PD13 PD14 PD15. Rule.");
+static_assert(timer_pins_message(peripheral::timer6, 4, "Rule.") ==
+              "TIM6 has no channel pins");
+static_assert(missing_pin_message<2>(pa6, { pb4, pb1 }) ==
+              "PA6 isn't one of this pwm's pins: PB4 PB1");
 
 /// What each timer's update interrupt calls
 struct timer_slot

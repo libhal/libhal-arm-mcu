@@ -16,6 +16,7 @@ module;
 
 #include <array>
 #include <cstdint>
+#include <string>
 
 export module hal.arm_mcu.stm32f1:timer;
 
@@ -190,49 +191,16 @@ constexpr usize find_encoder_pin_set(peripheral p_id, pin p_a, pin p_b)
   return timer_pin_sets.size();
 }
 
-/// Text built at compile time, for a `static_assert` message
-class compile_time_text
+/// A pin's name, such as "PA15", for a `static_assert` message
+constexpr std::string pin_name(pin p_pin)
 {
-public:
-  /// Add text, cutting it off when the buffer is full
-  constexpr void append(char const* p_text)
-  {
-    while ((*p_text != '\0') and (m_length < m_characters.size())) {
-      m_characters[m_length] = *p_text;
-      m_length++;
-      p_text++;
-    }
+  std::string name{ 'P', static_cast<char>(p_pin.port) };
+  if (p_pin.pin >= 10) {
+    name += '1';
   }
-
-  /// Add a pin's name, such as "PA15"
-  constexpr void append(pin p_pin)
-  {
-    std::array<char, 5> name{ 'P', static_cast<char>(p_pin.port) };
-    if (p_pin.pin < 10) {
-      name[2] = static_cast<char>('0' + p_pin.pin);
-    } else {
-      name[2] = '1';
-      name[3] = static_cast<char>('0' + (p_pin.pin - 10));
-    }
-    append(name.data());
-  }
-
-  /// The number of characters, for `static_assert`
-  [[nodiscard]] constexpr usize size() const
-  {
-    return m_length;
-  }
-
-  /// The characters, for `static_assert`
-  [[nodiscard]] constexpr char const* data() const
-  {
-    return m_characters.data();
-  }
-
-private:
-  std::array<char, 256> m_characters{};
-  usize m_length = 0;
-};
+  name += static_cast<char>('0' + (p_pin.pin % 10));
+  return name;
+}
 
 /// A timer's name in the reference manual, such as "TIM3"
 constexpr char const* timer_name(peripheral p_id)
@@ -269,14 +237,13 @@ constexpr char const* timer_name(peripheral p_id)
  * @param p_id - the timer
  * @param p_channels - how many channels the driver uses, from CH1: 1 to 4
  * @param p_rule - the sentence after the pins, which says how they must fit
- * @return compile_time_text - the message
+ * @return std::string - the message
  */
-consteval compile_time_text timer_pins_message(peripheral p_id,
-                                               usize p_channels,
-                                               char const* p_rule)
+constexpr std::string timer_pins_message(peripheral p_id,
+                                         usize p_channels,
+                                         char const* p_rule)
 {
-  compile_time_text text;
-  text.append(timer_name(p_id));
+  std::string text = timer_name(p_id);
   usize groups = 0;
   for (usize set_index = 0; set_index < timer_pin_sets.size(); set_index++) {
     auto const& set = timer_pin_sets[set_index];
@@ -294,27 +261,26 @@ consteval compile_time_text timer_pins_message(peripheral p_id,
     }
     if (groups == 0) {
       // Such as "CH1 and CH2" or "CH1 to CH4"
-      std::array<char, 2> const last{ static_cast<char>('0' + p_channels) };
-      text.append(" has these pins, CH1");
-      text.append((p_channels == 2) ? " and CH" : " to CH");
-      text.append(last.data());
-      text.append(", one remap per group: ");
+      text += " has these pins, CH1";
+      text += (p_channels == 2) ? " and CH" : " to CH";
+      text += static_cast<char>('0' + p_channels);
+      text += ", one remap per group: ";
     } else {
-      text.append(" | ");
+      text += " | ";
     }
     for (usize index = 0; index < p_channels; index++) {
       if (index != 0) {
-        text.append(" ");
+        text += ' ';
       }
-      text.append(set.channels[index]);
+      text += pin_name(set.channels[index]);
     }
     groups++;
   }
   if (groups == 0) {
-    text.append(" has no channel pins");
+    text += " has no channel pins";
   } else {
-    text.append(". ");
-    text.append(p_rule);
+    text += ". ";
+    text += p_rule;
   }
   return text;
 }
@@ -326,19 +292,16 @@ consteval compile_time_text timer_pins_message(peripheral p_id,
  *
  * @param p_pin - the channel's pin
  * @param p_pins - the pwm's pins
- * @return compile_time_text - the message
+ * @return std::string - the message
  */
 template<usize Count>
-consteval compile_time_text missing_pin_message(
-  pin p_pin,
-  std::array<pin, Count> const& p_pins)
+constexpr std::string missing_pin_message(pin p_pin,
+                                          std::array<pin, Count> const& p_pins)
 {
-  compile_time_text text;
-  text.append(p_pin);
-  text.append(" isn't one of this pwm's pins:");
+  std::string text = pin_name(p_pin) + " isn't one of this pwm's pins:";
   for (auto const& listed : p_pins) {
-    text.append(" ");
-    text.append(listed);
+    text += ' ';
+    text += pin_name(listed);
   }
   return text;
 }

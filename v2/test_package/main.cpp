@@ -16,31 +16,41 @@
 
 import hal.arm_mcu;
 
-class test_pwm : public hal::pwm16_channel
+class test_pwm final : public hal::pwm16
 {
 private:
-  hal::hertz driver_frequency() final
+  hal::u8 driver_channel_count() final
+  {
+    return 1;
+  }
+
+  void driver_frequency(hal::hertz) final
+  {
+  }
+
+  hal::hertz driver_read_frequency() final
   {
     using namespace mp_units::si::unit_symbols;
     return 10 * kHz;
   }
 
-  void driver_duty_cycle(hal::u16) final
+  void driver_duty_cycle(hal::u8, hal::u16) final
   {
     // std::println("duty cycle = {}/{}", p_duty_cycle, (1 << 16) - 1);
   }
 };
 
-int app_main(hal::pwm16_channel& p_pwm)
+int app_main(hal::pwm16& p_pwm)
 {
   try {
     [[maybe_unused]] auto const pwm_frequency_int =
       p_pwm.frequency().numerical_value_in(mp_units::si::hertz);
     // std::println("PWM frequency = {}", pwm_frequency_int);
-    p_pwm.duty_cycle(1 << 15);
-    p_pwm.duty_cycle(1 << 14);
-    p_pwm.duty_cycle(1 << 13);
-    p_pwm.duty_cycle(1 << 12);
+    auto const channel = p_pwm.channels()[0];
+    channel.duty_cycle(1 << 15);
+    channel.duty_cycle(1 << 14);
+    channel.duty_cycle(1 << 13);
+    channel.duty_cycle(1 << 12);
   } catch (hal::argument_out_of_domain const&) {
     // std::println("Caught argument_out_of_domain error successfully!");
   } catch (...) {

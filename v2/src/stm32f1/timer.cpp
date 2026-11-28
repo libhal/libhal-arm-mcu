@@ -27,10 +27,82 @@ import hal.arm_mcu.stm32_generic;
 import :constants;
 import :power;
 import :clock;
+import :pin;
 import :timer;
 
 namespace hal::stm32f1 {
 namespace {
+// ---- Compile-time checks of the pin table ----------------------------------
+
+/// In every remap of every timer, each channel has exactly one pin
+consteval bool every_remap_has_one_pin_per_channel()
+{
+  for (auto const& timer : all_timer_pins) {
+    for (u8 remap = 0; remap < 4; remap++) {
+      if ((timer.remaps & (1U << remap)) == 0) {
+        continue;
+      }
+      for (u8 channel = 0; channel < 4; channel++) {
+        int pins = 0;
+        for (auto const& each : all_timer_pins) {
+          if ((each.timer == timer.timer) and
+              (hal::value(each.channel) == channel) and
+              ((each.remaps & (1U << remap)) != 0)) {
+            pins++;
+          }
+        }
+        if (pins != 1) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+static_assert(every_remap_has_one_pin_per_channel());
+
+/// The remap value a set of pins gets
+template<usize Count>
+consteval u8 remap_for(std::array<timer_pin, Count> const& p_pins)
+{
+  return first_remap(common_remaps<Count>(p_pins));
+}
+
+static_assert(remap_for<1>({ timer1::pa8 }) == 0b00);
+static_assert(remap_for<1>({ timer1::pe9 }) == 0b11);
+static_assert(remap_for<2>({ timer3::pa6, timer3::pb1 }) == 0b00);
+static_assert(remap_for<2>({ timer3::pb4, timer3::pb1 }) == 0b10);
+static_assert(remap_for<1>({ timer2::pb10 }) == 0b10);
+static_assert(remap_for<2>({ timer2::pa15, timer2::pb11 }) == 0b11);
+static_assert(remap_for<2>({ timer2::pa15, timer2::pb3 }) == 0b01);
+static_assert(remap_for<1>({ timer4::pd12 }) == 0b1);
+static_assert(common_remaps<2>({ timer3::pa6, timer3::pb4 }) == 0);
+static_assert(same_timer<2>({ timer3::pb4, timer3::pb1 }));
+static_assert(not same_timer<2>({ timer3::pb4, timer2::pa0 }));
+static_assert(has_duplicate_pins<2>({ timer3::pb1, timer3::pb1 }));
+static_assert(not has_duplicate_pins<2>({ timer3::pb0, timer3::pb1 }));
+static_assert(timer_pins_message(peripheral::timer2, 2, "Rule.") ==
+              "TIM2 has these pins, CH1 and CH2, one remap per group: "
+              "PA0 PA1 | PA15 PB3. Rule.");
+static_assert(timer_pins_message(peripheral::timer2, 4, "Rule.") ==
+              "TIM2 has these pins, CH1 to CH4, one remap per group: "
+              "PA0 PA1 PA2 PA3 | PA15 PB3 PA2 PA3 | PA0 PA1 PB10 PB11 | "
+              "PA15 PB3 PB10 PB11. Rule.");
+static_assert(timer_pins_message(peripheral::timer1, 4, "Rule.") ==
+              "TIM1 has these pins, CH1 to CH4, one remap per group: "
+              "PA8 PA9 PA10 PA11 | PE9 PE11 PE13 PE14. Rule.");
+static_assert(timer_pins_message(peripheral::timer4, 4, "Rule.") ==
+              "TIM4 has these pins, CH1 to CH4, one remap per group: "
+              "PB6 PB7 PB8 PB9 | PD12 PD13 PD14 PD15. Rule.");
+static_assert(timer_pins_message(peripheral::timer6, 4, "Rule.") ==
+              "TIM6 has no channel pins");
+static_assert(timers_message<2>({ timer3::pb4, timer2::pa0 }) ==
+              "These pins are on different timers: PB4 (TIM3) PA0 (TIM2)");
+static_assert(missing_pin_message<2>(timer3::pa6,
+                                     { timer3::pb4, timer3::pb1 }) ==
+              "PA6 isn't one of this pwm's pins: PB4 PB1");
+
 /// What each timer's update interrupt calls
 struct timer_slot
 {
@@ -91,6 +163,27 @@ void route_timer_interrupt(u8 p_index, timer_handler p_handler, void* p_object)
 {
   timer_slots[p_index] = { .handler = p_handler, .object = p_object };
   cortex_m::enable_interrupt(timer_routes[p_index].interrupt, &timer_isr);
+}
+
+void apply_timer_remap(peripheral p_id, u32 p_value)
+{
+  switch (p_id) {
+    case peripheral::timer1:
+      write_remap<pin_remap::tim1_rempap>(p_value);
+      break;
+    case peripheral::timer2:
+      write_remap<pin_remap::tim2_rempap>(p_value);
+      break;
+    case peripheral::timer3:
+      write_remap<pin_remap::tim3_rempap>(p_value);
+      break;
+    case peripheral::timer4:
+      write_remap<pin_remap::tim4_rempap>(p_value);
+      break;
+    default:
+      // TIM5 and TIM8 have no remap
+      break;
+  }
 }
 
 void* timer_address(u8 p_index)

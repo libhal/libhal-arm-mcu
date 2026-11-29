@@ -70,6 +70,8 @@ struct timer_bits
   {
     /// CEN
     static constexpr auto counter_enable = hal::bit_mask::from<0>();
+    /// UDIS: no update events, so preloaded values wait until it clears
+    static constexpr auto update_disable = hal::bit_mask::from<1>();
     /// URS: only a counter overflow or underflow raises an update interrupt
     static constexpr auto update_request_source = hal::bit_mask::from<2>();
     /// OPM

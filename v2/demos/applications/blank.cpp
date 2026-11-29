@@ -14,6 +14,8 @@
 
 module arm_mcu_demos;
 
+import std;
+
 import hal;
 
 void application()

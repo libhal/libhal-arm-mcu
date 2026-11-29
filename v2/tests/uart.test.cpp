@@ -14,9 +14,9 @@
 
 // compute_usart_brr() is pure arithmetic, so it runs on the host.
 
-#include <tuple>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.arm_mcu;

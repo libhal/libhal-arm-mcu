@@ -17,14 +17,11 @@
 
 module;
 
-#include <array>
-#include <chrono>
 #include <cinttypes>
-#include <cstdint>
-#include <cstring>
-#include <span>
 
 module arm_mcu_demos;
+
+import std;
 
 import hal;
 import hal.util;

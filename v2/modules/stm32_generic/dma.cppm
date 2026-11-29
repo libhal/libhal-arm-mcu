@@ -12,13 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <concepts>
-#include <cstddef>
-#include <span>
-
 export module hal.arm_mcu.stm32_generic:dma;
+
+import std;
 
 import hal;
 

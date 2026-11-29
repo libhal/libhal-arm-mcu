@@ -19,13 +19,9 @@
 // one tick each time it is read, so a wait that never ends runs out of time
 // after a known number of reads.
 
-#include <algorithm>
-#include <array>
-#include <chrono>
-#include <cstddef>
-#include <span>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.arm_mcu;

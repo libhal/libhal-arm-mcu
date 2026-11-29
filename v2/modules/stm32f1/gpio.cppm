@@ -14,6 +14,8 @@
 
 export module hal.arm_mcu.stm32f1:gpio;
 
+import std;
+
 import hal;
 import hal.util;
 

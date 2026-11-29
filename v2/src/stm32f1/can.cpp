@@ -14,18 +14,11 @@
 
 module;
 
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <bit>
-#include <bitset>
-#include <chrono>
 #include <mutex>
-#include <optional>
-#include <span>
-#include <utility>
 
 module hal.arm_mcu.stm32f1;
+
+import std;
 
 import hal;
 import hal.util;

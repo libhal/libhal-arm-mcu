@@ -12,14 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <array>
-#include <bit>
-#include <cstdint>
-#include <string>
-
 export module hal.arm_mcu.stm32f1:timer;
+
+import std;
 
 import hal;
 import hal.util;

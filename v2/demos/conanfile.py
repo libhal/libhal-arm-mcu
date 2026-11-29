@@ -33,9 +33,9 @@ class demos(ConanFile):
         cmake_layout(self, build_folder=str(build_path))
 
     def build_requirements(self):
-        self.tool_requires("cmake/[^4.0.0]")
+        self.tool_requires("cmake/[^4.5.0]")
         self.tool_requires("ninja/[^1.13.1]")
-        self.tool_requires("libhal-cmake-util/[^5.0.15]")
+        self.tool_requires("libhal-cmake-util/[^5.0.16]")
 
     def requirements(self):
         self.requires("libhal-arm-mcu/latest")

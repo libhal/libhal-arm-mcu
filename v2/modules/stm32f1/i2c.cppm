@@ -14,6 +14,8 @@
 
 export module hal.arm_mcu.stm32f1:i2c;
 
+import std;
+
 import hal;
 import hal.util;
 import hal.arm_mcu.stm32_generic;

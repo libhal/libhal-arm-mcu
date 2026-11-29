@@ -9,11 +9,9 @@
  * rendering code.
  *
  */
-module;
-
-#include <exception>
-
 export module hal.arm_mcu.cortex_m:terminate_handler;
+
+import std;
 
 namespace hal::cortex_m {
 std::terminate_handler default_handler = +[]() {  // NOLINT

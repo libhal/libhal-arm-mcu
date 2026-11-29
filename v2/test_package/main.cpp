@@ -14,6 +14,7 @@
 
 // #include <print>
 
+import std;
 import hal.arm_mcu;
 
 class test_pwm final : public hal::pwm16

@@ -14,10 +14,9 @@
 
 // timer_periods() is pure arithmetic, so it runs on the host.
 
-#include <array>
-#include <cstdint>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.arm_mcu;

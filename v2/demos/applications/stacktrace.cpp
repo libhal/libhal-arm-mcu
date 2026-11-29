@@ -18,15 +18,9 @@
 //
 //   llvm-symbolizer --obj=stacktrace.elf --inlines 0x08001a3e 0x080020f2 ...
 
-module;
-
-#include <array>
-#include <cstddef>
-#include <exception>
-#include <span>
-#include <string_view>
-
 module arm_mcu_demos;
+
+import std;
 
 import hal;
 import hal.arm_mcu;

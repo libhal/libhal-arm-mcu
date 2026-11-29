@@ -14,6 +14,8 @@
 
 #include <boost/ut.hpp>
 
+import std;
+
 import hal.arm_mcu;
 
 int main()

@@ -14,6 +14,8 @@
 
 export module hal.arm_mcu.cortex_m:dwt_counter;
 
+import std;
+
 import hal;
 import hal.util;
 

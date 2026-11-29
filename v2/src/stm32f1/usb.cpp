@@ -12,16 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <algorithm>
-#include <array>
-#include <bit>
-#include <chrono>
-#include <coroutine>
-#include <span>
-
 module hal.arm_mcu.stm32f1;
+
+import std;
 
 import hal;
 import hal.util;

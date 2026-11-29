@@ -1,5 +1,7 @@
 export module hal.arm_mcu.stm32f1;
 
+import std;
+
 export import :constants;
 export import :claim;
 export import :power;

@@ -12,16 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <array>
-#include <chrono>
-#include <coroutine>
-#include <span>
-#include <string_view>
-#include <utility>
-
 module arm_mcu_demos;
+
+import std;
 
 import hal;
 import hal.util;

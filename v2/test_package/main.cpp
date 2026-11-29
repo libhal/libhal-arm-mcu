@@ -34,7 +34,7 @@ private:
     return 10 * kHz;
   }
 
-  void driver_duty_cycle(hal::u8, hal::u16) final
+  void driver_duty_cycle(hal::u8, hal::upercent16) final
   {
     // std::println("duty cycle = {}/{}", p_duty_cycle, (1 << 16) - 1);
   }
@@ -47,10 +47,10 @@ int app_main(hal::pwm16& p_pwm)
       p_pwm.frequency().numerical_value_in(mp_units::si::hertz);
     // std::println("PWM frequency = {}", pwm_frequency_int);
     auto const channel = p_pwm.channels()[0];
-    channel.duty_cycle(1 << 15);
-    channel.duty_cycle(1 << 14);
-    channel.duty_cycle(1 << 13);
-    channel.duty_cycle(1 << 12);
+    channel.duty_cycle(hal::upercent16(1U << 15U));
+    channel.duty_cycle(hal::upercent16(1U << 14U));
+    channel.duty_cycle(hal::upercent16(1U << 13U));
+    channel.duty_cycle(hal::upercent16(1U << 12U));
   } catch (hal::argument_out_of_domain const&) {
     // std::println("Caught argument_out_of_domain error successfully!");
   } catch (...) {

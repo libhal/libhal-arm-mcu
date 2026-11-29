@@ -62,6 +62,7 @@ libhal_add_library(arm-mcu
         modules/stm32f1/independent_watchdog.cppm
         modules/stm32f1/can.cppm
         modules/stm32f1/timer.cppm
+        modules/stm32f1/pwm.cppm
         modules/stm32f1/quadrature_encoder.cppm
         # modules/stm32f1/usb.cppm
     SOURCES
@@ -78,6 +79,7 @@ libhal_add_library(arm-mcu
         src/stm32f1/can.cpp
         src/stm32f1/timer.cpp
         src/stm32f1/timer_clock.cpp
+        src/stm32f1/pwm.cpp
         src/stm32f1/quadrature_encoder.cpp
         # src/stm32f1/usb.cpp
 )

@@ -103,6 +103,25 @@ hal::static_ref<hal::steady_clock> wide_timer_clock()
   return tim1_tim4;
 }
 
+/// TIM3 with only PB1 (CH4): MicroMod A1, pin 38
+using timer3_pwm = hal::stm32f1::pwm<hal::stm32f1::timer3::pb1>;
+
+hal::static_ref<timer3_pwm> timer3()
+{
+  static timer3_pwm pwm3;
+  return pwm3;
+}
+
+hal::static_ref<hal::pwm16> pwm()
+{
+  return timer3();
+}
+
+hal::pwm16_channel pwm_channel()
+{
+  return timer3()->channel<hal::stm32f1::timer3::pb1>();
+}
+
 hal::static_ref<hal::rotation_sensor> quadrature_encoder()
 {
   // TIM3: A on PA6 (MicroMod CIPO, pin 64), B on PA7 (COPI, pin 62). 100

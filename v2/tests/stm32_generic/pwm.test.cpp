@@ -15,6 +15,7 @@
 // pwm_periods() and pwm_compare() are pure arithmetic, so they run on the
 // host.
 
+#include <array>
 #include <cstdint>
 
 #include <boost/ut.hpp>
@@ -74,6 +75,40 @@ void pwm_test()
     expect(that % 2U == fast.reload);
     expect(that % 65'536U == stopped.prescaler);
     expect(that % 65'535U == stopped.reload);
+  };
+
+  "read_period() reads the prescaler and reload back from the registers"_test =
+    []() {
+      // Setup
+      std::array<hal::u32, 32> registers{};
+      hal::stm32_generic::pwm driver(registers.data());
+      driver.period({ .prescaler = 22, .reload = 65'455 });
+
+      // Exercise
+      auto const period = driver.read_period();
+
+      // Verify
+      expect(that % 21 == registers[10]);      // PSC
+      expect(that % 65'454 == registers[11]);  // ARR
+      expect(that % 22 == period.prescaler);
+      expect(that % 65'455 == period.reload);
+    };
+
+  "holding updates sets UDIS and resuming clears it"_test = []() {
+    // Setup
+    std::array<hal::u32, 32> registers{};
+    registers[0] = 0b1000'0001;  // ARPE and CEN, which must stay set
+    hal::stm32_generic::pwm driver(registers.data());
+
+    // Exercise
+    driver.hold_updates();
+    auto const held = registers[0];
+    driver.resume_updates();
+    auto const resumed = registers[0];
+
+    // Verify
+    expect(that % 0b1000'0011 == held);
+    expect(that % 0b1000'0001 == resumed);
   };
 
   "duty cycles map onto the period's steps"_test = []() {

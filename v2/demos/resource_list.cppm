@@ -59,6 +59,8 @@ hal::static_ref<hal::steady_clock> clock();
 hal::static_ref<hal::timed_interrupt> timer();
 hal::static_ref<hal::steady_clock> timer_clock();
 hal::static_ref<hal::steady_clock> wide_timer_clock();
+hal::static_ref<hal::pwm16> pwm();
+hal::pwm16_channel pwm_channel();
 hal::static_ref<hal::rotation_sensor> quadrature_encoder();
 hal::static_ref<hal::output_pin> status_led();
 hal::static_ref<hal::input_pin> input_pin();

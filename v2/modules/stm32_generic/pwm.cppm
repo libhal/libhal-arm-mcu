@@ -185,6 +185,45 @@ public:
   }
 
   /**
+   * @brief The period in the registers
+   *
+   * PSC and ARR are preloaded, so after `period()` this is the new period,
+   * from the next period on.
+   *
+   * @return pwm_period - the prescaler and reload
+   * @pre The timer is powered on.
+   */
+  [[nodiscard]] pwm_period read_period() const noexcept
+  {
+    return { .prescaler = (m_reg->prescale_register & 0xFFFFU) + 1U,
+             .reload = (m_reg->auto_reload_register & 0xFFFFU) + 1U };
+  }
+
+  /**
+   * @brief Hold new compare values and the period until `resume_updates()`
+   *
+   * Sets UDIS, so no update event loads the preloaded registers: the outputs
+   * keep running with the values they have. Values written in between then
+   * take effect together, at the first period after `resume_updates()`.
+   *
+   * @pre The timer is powered on.
+   */
+  void hold_updates() noexcept
+  {
+    bit_modify(m_reg->control_register).set<control::update_disable>();
+  }
+
+  /**
+   * @brief Let held values take effect, from the next period on
+   *
+   * @pre The timer is powered on.
+   */
+  void resume_updates() noexcept
+  {
+    bit_modify(m_reg->control_register).clear<control::update_disable>();
+  }
+
+  /**
    * @brief Drive a channel's output in PWM mode 1, starting low
    *
    * @param p_channel - the channel

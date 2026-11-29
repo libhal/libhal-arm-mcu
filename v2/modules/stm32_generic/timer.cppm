@@ -268,59 +268,13 @@ export [[nodiscard]] constexpr u32 counter_prescaler(counter_rate p_rate)
   return static_cast<u32>(std::clamp<u64>(divider, 1, counter_ticks_per_wrap));
 }
 
-/// Whether the wrap flag was set when a free-running counter was read
-export enum class pending_wrap : u8 {
-  /// Not set: every wrap so far has been counted
-  none,
-  /// Set before the counter was read: the count is after a wrap the interrupt
-  /// hasn't counted yet
-  before_read,
-  /// Set while the counter was read: the count is from just before or just
-  /// after the wrap
-  during_read,
-};
-
-/// One read of a free-running counter
-export struct counter_reading
-{
-  /// Wraps the interrupt has counted
-  u64 wraps;
-  /// The counter: 16 bits for one timer, 32 for two chained
-  u32 count;
-  /// Whether a wrap was waiting to be counted
-  pending_wrap pending;
-};
-
-/**
- * @brief Combine a free-running counter's reading into 64-bit ticks
- *
- * A wrap the interrupt hasn't counted yet still counts. If it happened while
- * the counter was read, the count tells which side it's on: a few ticks after
- * a wrap it's near 0, and a few ticks before, near its maximum.
- *
- * @tparam Bits - the counter's width: 16 for one timer, 32 for two chained
- * @param p_reading - the wraps, the count and the wrap flag
- * @return u64 - ticks since the counter started
- */
-export template<u8 Bits>
-[[nodiscard]] constexpr u64 counter_ticks(counter_reading p_reading)
-{
-  static_assert((Bits == 16U) or (Bits == 32U));
-  constexpr u64 half = 1ULL << (Bits - 1U);
-  bool const uncounted = (p_reading.pending == pending_wrap::before_read) or
-                         ((p_reading.pending == pending_wrap::during_read) and
-                          (p_reading.count < half));
-  auto const wraps = p_reading.wraps + (uncounted ? 1U : 0U);
-  return (wraps << Bits) | p_reading.count;
-}
-
 /**
  * @brief A free-running count shared by the STM32 timers, for steady clocks
  *
  * The 16-bit counter counts prescaled ticks from 0 to 65,535 and wraps,
  * raising an update interrupt. The platform driver calls `update()` from that
  * interrupt, which counts the wrap, and `uptime()` combines the wraps with the
- * counter into 64 bits.
+ * counter into 64 bits with a `hal::basic_lap_counter`: a lap is 65,536 ticks.
  *
  * This class is meant to only be used by platform libraries or drivers.
  */
@@ -348,7 +302,8 @@ public:
   void start(u32 p_prescaler) noexcept
   {
     stop();
-    m_wraps = 0;
+    // The update interrupt isn't enabled yet, as `reset()` requires
+    m_laps.reset();
 
     // Count up from 0 to 65,535 over and over, and only raise an update
     // interrupt when the counter wraps, not on the update generated below.
@@ -400,11 +355,12 @@ public:
     if (not wrap_pending()) {
       return;
     }
-    // A higher-priority interrupt reading uptime() between these two lines
-    // would see neither the flag nor the count, and run 65,536 ticks behind.
+    // Count the lap, then clear its flag, with nothing in between: a
+    // higher-priority interrupt reading uptime() there would count the lap
+    // twice.
     cortex_m::interrupt_mask_guard const mask;
+    m_laps.count_lap();
     clear_wrap_flag();
-    m_wraps = m_wraps + 1U;
   }
 
   /**
@@ -418,24 +374,11 @@ public:
    */
   [[nodiscard]] u64 uptime() const noexcept
   {
-    while (true) {
-      auto const wraps = m_wraps;
-      bool const before = wrap_pending();
-      auto const count = m_reg->counter_register & 0xFFFFU;
-      bool const after = wrap_pending();
-      // The interrupt counted a wrap in between, so read again.
-      if (wraps != m_wraps) {
-        continue;
-      }
-      auto pending = pending_wrap::none;
-      if (before) {
-        pending = pending_wrap::before_read;
-      } else if (after) {
-        pending = pending_wrap::during_read;
-      }
-      return counter_ticks<16>(
-        { .wraps = wraps, .count = count, .pending = pending });
-    }
+    constexpr u64 ticks_per_lap = 65'536;
+    return m_laps.total(
+      ticks_per_lap,
+      [this] { return wrap_pending(); },
+      [this]() -> u32 { return m_reg->counter_register & 0xFFFFU; });
   }
 
 private:
@@ -459,7 +402,7 @@ private:
   }
 
   timer_reg* m_reg;
-  u64 volatile m_wraps = 0;
+  basic_lap_counter<u64> m_laps;
 };
 
 /**
@@ -472,7 +415,8 @@ private:
  * the high timer holds the upper 16 bits and the low timer the lower 16. Only
  * the high timer's wraps raise an interrupt: once every 4,294,967,296
  * cycles, 59.6 s at 72 MHz. The platform driver calls `update()` from that
- * interrupt, which counts the wrap.
+ * interrupt, which counts the wrap in a `hal::basic_lap_counter`, a lap being
+ * 2^32 cycles.
  *
  * This class is meant to only be used by platform libraries or drivers.
  */
@@ -503,7 +447,8 @@ public:
   void start(u32 p_trigger_input) noexcept
   {
     stop();
-    m_wraps = 0;
+    // The update interrupt isn't enabled yet, as `reset()` requires
+    m_laps.reset();
 
     // Low: count every cycle from 0 to 65,535. The update generated here
     // loads the prescaler. It may pulse TRGO, but the high timer isn't
@@ -564,11 +509,12 @@ public:
     if (not wrap_pending()) {
       return;
     }
-    // A higher-priority interrupt reading uptime() between these two lines
-    // would see neither the flag nor the count, and run 2^32 ticks behind.
+    // Count the lap, then clear its flag, with nothing in between: a
+    // higher-priority interrupt reading uptime() there would count the lap
+    // twice.
     cortex_m::interrupt_mask_guard const mask;
+    m_laps.count_lap();
     clear_wrap_flag();
-    m_wraps = m_wraps + 1U;
   }
 
   /**
@@ -582,29 +528,11 @@ public:
    */
   [[nodiscard]] u64 uptime() const noexcept
   {
-    // The high timer counts a low wrap a few clock cycles after it happens,
-    // once TRGO is resynchronized to its clock. A low count this small may
-    // be from before the high count caught up, so read again.
-    constexpr u32 settle_ticks = 8;
-    while (true) {
-      auto const wraps = m_wraps;
-      bool const before = wrap_pending();
-      auto const high = m_high->counter_register & 0xFFFFU;
-      auto const low = m_low->counter_register & 0xFFFFU;
-      auto const high_again = m_high->counter_register & 0xFFFFU;
-      bool const after = wrap_pending();
-      if ((wraps != m_wraps) or (high != high_again) or (low < settle_ticks)) {
-        continue;
-      }
-      auto pending = pending_wrap::none;
-      if (before) {
-        pending = pending_wrap::before_read;
-      } else if (after) {
-        pending = pending_wrap::during_read;
-      }
-      return counter_ticks<32>(
-        { .wraps = wraps, .count = (high << 16U) | low, .pending = pending });
-    }
+    constexpr u64 ticks_per_lap = 1ULL << 32U;
+    return m_laps.total(
+      ticks_per_lap,
+      [this] { return wrap_pending(); },
+      [this] { return count(); });
   }
 
 private:
@@ -628,6 +556,24 @@ private:
     return bit_is_set<update_interrupt_flag>(m_high->status_register);
   }
 
+  /// The 32-bit count, the high timer's 16 bits above the low timer's
+  [[nodiscard]] u32 count() const noexcept
+  {
+    // The high timer counts a low wrap a few clock cycles after it happens,
+    // once TRGO is resynchronized to its clock. A low count this small may
+    // be from before the high count caught up, so read again. A high count
+    // that changed during the read was caught mid-wrap, so read again too.
+    constexpr u32 settle_ticks = 8;
+    while (true) {
+      auto const high = m_high->counter_register & 0xFFFFU;
+      auto const low = m_low->counter_register & 0xFFFFU;
+      auto const high_again = m_high->counter_register & 0xFFFFU;
+      if ((high == high_again) and (low >= settle_ticks)) {
+        return (high << 16U) | low;
+      }
+    }
+  }
+
   void clear_wrap_flag() noexcept
   {
     // The status flags are cleared by writing 0. Writing 1 leaves them as
@@ -637,6 +583,6 @@ private:
 
   timer_reg* m_low;
   timer_reg* m_high;
-  u64 volatile m_wraps = 0;
+  basic_lap_counter<u64> m_laps;
 };
 }  // namespace hal::stm32_generic

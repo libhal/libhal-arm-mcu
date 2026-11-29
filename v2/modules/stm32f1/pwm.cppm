@@ -144,7 +144,11 @@ public:
   explicit pwm(pwm_settings const& p_settings = {})
     : pwm_base(remap_value, pins, p_settings)
   {
-    static_assert(sizeof...(Pins) > 0, "List the pins the channels will drive");
+    static_assert(sizeof...(Pins) > 0,
+                  "List the pins the channels will drive, such as "
+                  "pwm<timer3::pb4, timer3::pb1>. Each timer's pins are in its "
+                  "struct, timer1 to timer5 and timer8, in "
+                  "hal.arm_mcu.stm32f1:timer (modules/stm32f1/timer.cppm).");
     // The messages are built at compile time. That is C++26, but GCC 14 and
     // Clang 20, the minimum compilers, also support it in C++23.
 #pragma GCC diagnostic push
@@ -155,7 +159,7 @@ public:
       not same_timer<sizeof...(Pins)>({ Pins... }) or
         (common_remaps<sizeof...(Pins)>({ Pins... }) != 0),
       timer_pins_message(
-        pins[0].timer, 4, "All of a pwm's pins must be in one group."));
+        first_timer(), 4, "All of a pwm's pins must be in one group."));
 #pragma GCC diagnostic pop
     static_assert(not has_duplicate_pins<sizeof...(Pins)>({ Pins... }),
                   "A pin is listed more than once");
@@ -183,6 +187,16 @@ public:
 
 private:
   static constexpr std::array<timer_pin, sizeof...(Pins)> pins{ Pins... };
+  /// The first pin's timer, for the error messages; an empty list has none
+  static consteval peripheral first_timer()
+  {
+    if constexpr (sizeof...(Pins) == 0) {
+      return peripheral::timer1;
+    } else {
+      return pins[0].timer;
+    }
+  }
+
   static constexpr u8 remap_value =
     first_remap(common_remaps<sizeof...(Pins)>(pins));
 

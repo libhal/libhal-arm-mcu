@@ -49,12 +49,12 @@ void application()
                      hertz,
                      static_cast<std::uint32_t>(actual));
 
-      for (hal::u16 percent = 0; percent <= 100; percent += 25) {
+      for (hal::u16 percent = 0; percent <= 100; percent += 5) {
         channel.duty_cycle(hal::scale{ percent, 100 });
         hal::print<32>(*console,
                        "  duty %3" PRIu32 "%%\n",
                        static_cast<std::uint32_t>(percent));
-        hal::sleep_for(1s);
+        hal::sleep_for(200ms);
       }
     }
   }

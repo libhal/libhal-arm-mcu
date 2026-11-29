@@ -111,6 +111,10 @@ u8 pwm_base::driver_channel_count()
 void pwm_base::driver_frequency(hal::hertz p_frequency)
 {
   auto const period = period_for(m_pins[0].timer, p_frequency);
+  // Held, so the new period and every channel's new compare value take
+  // effect together: an update between them would run one period with the
+  // new period and old compare values
+  m_driver.hold_updates();
   m_driver.period(period);
   // Keep each duty cycle at the new number of steps
   for (usize index = 0; index < m_pins.size(); index++) {
@@ -118,6 +122,7 @@ void pwm_base::driver_frequency(hal::hertz p_frequency)
       m_pins[index].channel,
       hal::stm32_generic::pwm_compare(m_duty_cycles[index], period.reload));
   }
+  m_driver.resume_updates();
 }
 
 hal::hertz pwm_base::driver_read_frequency()
@@ -125,12 +130,12 @@ hal::hertz pwm_base::driver_read_frequency()
   // From the registers, rounded to the nearest hertz: 50 Hz at 72 MHz is
   // 49.9997 Hz, which rounding down would report as 49.
   auto const period = m_driver.read_period();
-  auto const hertz = hal::divide<hal::rounding::round, u64>(
+  // Fits a u32: at most 65,536 * 65,535 = 4,294,901,760
+  auto const hertz = hal::divide<hal::rounding::round, u32>(
     { .num = stm32f1::frequency(m_pins[0].timer)
                .numerical_value_in(mp_units::si::hertz),
-      .den = u64{ period.prescaler } * period.reload });
-  // NOTE: Safe to cast without narrowing: at most half the timer clock.
-  return static_cast<u32>(hertz) * mp_units::si::hertz;
+      .den = period.prescaler * period.reload });
+  return hertz * mp_units::si::hertz;
 }
 
 void pwm_base::driver_duty_cycle(u8 p_channel, upercent16 p_duty_cycle)

@@ -47,10 +47,10 @@ int app_main(hal::pwm16& p_pwm)
       p_pwm.frequency().numerical_value_in(mp_units::si::hertz);
     // std::println("PWM frequency = {}", pwm_frequency_int);
     auto const channel = p_pwm.channels()[0];
-    channel.duty_cycle(hal::upercent16(1U << 15U));
-    channel.duty_cycle(hal::upercent16(1U << 14U));
-    channel.duty_cycle(hal::upercent16(1U << 13U));
-    channel.duty_cycle(hal::upercent16(1U << 12U));
+    channel.duty_cycle(hal::scale{ 50, 100 });
+    channel.duty_cycle(hal::scale{ 25, 100 });
+    channel.duty_cycle(hal::scale{ 12, 100 });
+    channel.duty_cycle(hal::scale{ 6, 100 });
   } catch (hal::argument_out_of_domain const&) {
     // std::println("Caught argument_out_of_domain error successfully!");
   } catch (...) {

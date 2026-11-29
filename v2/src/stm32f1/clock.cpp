@@ -163,7 +163,7 @@ void configure_clocks(clock_tree p_clock_tree)
   // =========================================================================
   clock_configuration::reg()
     // Step 6.1 Set USB divider
-    .insert<clock_configuration::usb_prescalar>(
+    .insert<clock_configuration::usb_prescaler>(
       value(p_clock_tree.pll.usb.divider))
     // Step 6.2 Set AHB divider
     .insert<clock_configuration::ahb_divider>(value(p_clock_tree.ahb.divider))
@@ -317,8 +317,8 @@ hal::hertz pll_frequency()
     pll_input = high_speed_external_frequency;
   }
 
-  auto const multiply = bit_extract<clock_configuration::pll_mul>(
-    clock_configuration_register);
+  auto const multiply =
+    bit_extract<clock_configuration::pll_mul>(clock_configuration_register);
   return pll_input * (multiply + 2);
 }
 
@@ -397,7 +397,7 @@ hal::hertz timer_apb2_frequency()
 
 hal::hertz usb_frequency()
 {
-  bool const divide_by_1 = bit_is_set<clock_configuration::usb_prescalar>(
+  bool const divide_by_1 = bit_is_set<clock_configuration::usb_prescaler>(
     clock_configuration::reg().get());
   auto const pll = pll_frequency();
   if (divide_by_1) {

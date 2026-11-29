@@ -181,7 +181,7 @@ constexpr auto addr10 = hal::bit_mask::from<3>();
 /// Cleared by software by either a read or write in the DR register or by
 /// hardware after a start or a stop condition in transmission or when
 /// PE=0.
-constexpr auto byte_transfered_finish = hal::bit_mask::from<2>();
+constexpr auto byte_transfer_finished = hal::bit_mask::from<2>();
 /// This bit is cleared by software reading SR1 register followed reading
 /// SR2, or by hardware when PE=0. This interrupt is generated when:
 /// 0: No end of address transmission
@@ -204,7 +204,7 @@ constexpr auto general_call_addr = hal::bit_mask::from<4>();
 /// 1: Communication ongoing on the bus
 /// It indicates a communication in progress on the bus. This information
 /// is still updated when the interface is disabled (PE=0).
-constexpr auto trans_reciever = hal::bit_mask::from<2>();
+constexpr auto transmitter_receiver = hal::bit_mask::from<2>();
 /// 0: No communication on the bus
 /// 1: Communication ongoing on the bus
 /// It indicates a communication in progress on the bus. This information
@@ -711,7 +711,7 @@ private:
         // registers, may not have reached the device.
         m_in_flight = 2;
         p_data.write(p_data_out);
-        wait_for(i2c_sr1::byte_transfered_finish);
+        wait_for(i2c_sr1::byte_transfer_finished);
         m_in_flight = 0;
 
         if (read_length == 0) {
@@ -832,7 +832,7 @@ private:
       clear_addr();
       // Both bytes have arrived: the first in the data register and the
       // second in the shift register.
-      wait_for(i2c_sr1::byte_transfered_finish);
+      wait_for(i2c_sr1::byte_transfer_finished);
       // Masked so an interrupt can't delay reading the first byte until the
       // STOP is on the bus, which corrupts the second byte (ES0340 Rev 17,
       // section 2.9.2, workaround 2, sequence 1). See the comment above the
@@ -853,7 +853,7 @@ private:
       }
       // Three bytes left: byte N-2 is in the data register and N-1 in the
       // shift register. NACK the last one and stop after it.
-      wait_for(i2c_sr1::byte_transfered_finish);
+      wait_for(i2c_sr1::byte_transfer_finished);
       bit_modify(regs.cr1).clear(i2c_cr1::ack_enable);
       // Masked so an interrupt can't delay reading bytes N-2 and N-1 until
       // the STOP is on the bus, which corrupts byte N (ES0340 Rev 17, section

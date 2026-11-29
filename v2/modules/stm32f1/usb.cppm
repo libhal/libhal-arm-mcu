@@ -99,7 +99,7 @@ public:
    * on and managed elsewhere (they share the same packet memory).
    */
   [[nodiscard]] static hal::future_ptr<usb> create(async::context& p_context,
-                                                    hal::allocator p_allocator);
+                                                   hal::allocator p_allocator);
 
   /**
    * @brief Acquire the control endpoint (endpoint 0)
@@ -153,7 +153,7 @@ public:
    * a single waiting context is supported per endpoint.
    */
   [[nodiscard]] async::future<void> wait_for_receive(async::context& p_context,
-                                                      hal::u8 p_endpoint);
+                                                     hal::u8 p_endpoint);
 
   /**
    * @private

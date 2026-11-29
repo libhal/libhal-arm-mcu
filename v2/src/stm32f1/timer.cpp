@@ -177,16 +177,16 @@ void apply_timer_remap(peripheral p_id, u32 p_value)
 {
   switch (p_id) {
     case peripheral::timer1:
-      write_remap<pin_remap::tim1_rempap>(p_value);
+      write_remap<pin_remap::tim1_remap>(p_value);
       break;
     case peripheral::timer2:
-      write_remap<pin_remap::tim2_rempap>(p_value);
+      write_remap<pin_remap::tim2_remap>(p_value);
       break;
     case peripheral::timer3:
-      write_remap<pin_remap::tim3_rempap>(p_value);
+      write_remap<pin_remap::tim3_remap>(p_value);
       break;
     case peripheral::timer4:
-      write_remap<pin_remap::tim4_rempap>(p_value);
+      write_remap<pin_remap::tim4_remap>(p_value);
       break;
     default:
       // TIM5 and TIM8 have no remap

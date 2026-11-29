@@ -22,18 +22,33 @@ on:
     paths:
       - "v2/**"
       - ".github/workflows/v2.yml"
+      - ".pre-commit-config.yaml"
+      - ".cspell.json"
   push:
     branches:
       - main
     paths:
       - "v2/**"
       - ".github/workflows/v2.yml"
+      - ".pre-commit-config.yaml"
+      - ".cspell.json"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Formatting, spelling and whitespace for v2/, from .pre-commit-config.yaml
+  pre-commit:
+    name: 🧹 Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: pre-commit/action@v3.0.1
+
   # Builds the package on a host and runs its unit tests and test_package.
   host:
     uses: libhal/ci/.github/workflows/package_and_upload.yml@5.x.y

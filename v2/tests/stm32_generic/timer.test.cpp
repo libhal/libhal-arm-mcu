@@ -19,6 +19,7 @@
 import std;
 
 import hal;
+import hal.util;
 import hal.arm_mcu;
 
 namespace {
@@ -129,8 +130,6 @@ void counter_test()
 {
   using namespace boost::ut;
   using hal::stm32_generic::counter_prescaler;
-  using hal::stm32_generic::counter_ticks;
-  using hal::stm32_generic::pending_wrap;
 
   "picks the finest ticks under the interrupt rate"_test = []() {
     // Exercise + Verify
@@ -160,62 +159,82 @@ void counter_test()
                                                  .max_interrupt_rate_hz = 0 }));
   };
 
-  "the wraps become the upper bits"_test = []() {
+  // The clocks count each wrap in a basic_lap_counter, whose tests are in
+  // libhal-util. These check the lap lengths the clocks give it.
+  "a 16-bit timer's wraps become the upper bits"_test = []() {
+    // Setup
+    constexpr hal::u64 ticks_per_lap = 65'536;
+    hal::basic_lap_counter<hal::u64> laps;
+    laps.count_lap();
+    laps.count_lap();
+    laps.count_lap();
+
     // Exercise
-    auto const ticks = counter_ticks<16>(
-      { .wraps = 3, .count = 0x1234, .pending = pending_wrap::none });
+    auto const ticks = laps.total(
+      ticks_per_lap, [] { return false; }, []() -> hal::u32 { return 0x1234; });
 
     // Verify
     expect(that % 0x3'1234ULL == ticks);
   };
 
-  "a wrap flagged before the read counts"_test = []() {
-    // Exercise
-    // Even late in the next period: interrupts were masked for a while
-    auto const early = counter_ticks<16>(
-      { .wraps = 3, .count = 0x0002, .pending = pending_wrap::before_read });
-    auto const late = counter_ticks<16>(
-      { .wraps = 3, .count = 0xF000, .pending = pending_wrap::before_read });
+  "a wrap flagged before the read counts, however late in the lap"_test = []() {
+    // Setup
+    constexpr hal::u64 ticks_per_lap = 65'536;
+    hal::basic_lap_counter<hal::u64> laps;
+    laps.count_lap();
+    laps.count_lap();
+    laps.count_lap();
+
+    // Exercise: interrupts were masked for a while after the wrap
+    auto const early = laps.total(
+      ticks_per_lap, [] { return true; }, []() -> hal::u32 { return 2; });
+    auto const late = laps.total(
+      ticks_per_lap, [] { return true; }, []() -> hal::u32 { return 0xF000; });
 
     // Verify
     expect(that % 0x4'0002ULL == early);
     expect(that % 0x4'F000ULL == late);
   };
 
-  "a wrap flagged during the read counts only for a count after it"_test =
-    []() {
-      // Exercise
-      auto const after_wrap = counter_ticks<16>(
-        { .wraps = 3, .count = 0x0001, .pending = pending_wrap::during_read });
-      auto const before_wrap = counter_ticks<16>(
-        { .wraps = 3, .count = 0xFFFF, .pending = pending_wrap::during_read });
+  "a wrap during the read counts as the start of the next lap"_test = []() {
+    // Setup
+    constexpr hal::u64 ticks_per_lap = 65'536;
+    hal::basic_lap_counter<hal::u64> laps;
+    laps.count_lap();
+    laps.count_lap();
+    laps.count_lap();
+    int flag_reads = 0;
 
-      // Verify
-      expect(that % 0x4'0001ULL == after_wrap);
-      expect(that % 0x3'FFFFULL == before_wrap);
-    };
+    // Exercise: the flag is clear before the count is read and set after, and
+    // the count read is from just before the wrap
+    auto const ticks = laps.total(
+      ticks_per_lap,
+      [&] { return ++flag_reads > 1; },
+      []() -> hal::u32 { return 0xFFFF; });
 
-  "a chained 32-bit count splits its wraps at 2^31"_test = []() {
+    // Verify
+    expect(that % 0x4'0000ULL == ticks);
+  };
+
+  "two chained timers' count of 2^32 needs a 64-bit lap"_test = []() {
+    // Setup
+    constexpr hal::u64 ticks_per_lap = 1ULL << 32U;
+    hal::basic_lap_counter<hal::u64> laps;
+    laps.count_lap();
+    laps.count_lap();
+
     // Exercise
-    auto const plain = counter_ticks<32>(
-      { .wraps = 2, .count = 0x1234'5678, .pending = pending_wrap::none });
-    auto const after_wrap =
-      counter_ticks<32>({ .wraps = 2,
-                          .count = 0x0000'0010,
-                          .pending = pending_wrap::during_read });
-    auto const before_wrap =
-      counter_ticks<32>({ .wraps = 2,
-                          .count = 0xFFFF'FFF0,
-                          .pending = pending_wrap::during_read });
-    auto const late =
-      counter_ticks<32>({ .wraps = 2,
-                          .count = 0xF000'0000,
-                          .pending = pending_wrap::before_read });
+    auto const plain = laps.total(
+      ticks_per_lap,
+      [] { return false; },
+      []() -> hal::u32 { return 0x1234'5678; });
+    auto const late = laps.total(
+      ticks_per_lap,
+      [] { return true; },
+      []() -> hal::u32 { return 0xF000'0000; });
 
     // Verify
     expect(that % 0x2'1234'5678ULL == plain);
-    expect(that % 0x3'0000'0010ULL == after_wrap);
-    expect(that % 0x2'FFFF'FFF0ULL == before_wrap);
     expect(that % 0x3'F000'0000ULL == late);
   };
 }

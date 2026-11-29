@@ -39,9 +39,9 @@ export struct pwm_period
 export struct pwm_rate
 {
   /// The timer clock
-  u64 clock_hz;
+  u32 clock_hz;
   /// The PWM frequency
-  u64 frequency_hz;
+  u32 frequency_hz;
 };
 
 /**
@@ -57,29 +57,29 @@ export struct pwm_rate
  */
 export [[nodiscard]] constexpr pwm_period pwm_periods(pwm_rate p_rate)
 {
-  constexpr u64 max_prescaler = 65'536;
+  // All in 32 bits: a timer clock and a frequency in hertz fit, and so does
+  // everything computed from them
+  constexpr u32 max_prescaler = 65'536;
   // Not 65,536: 100% duty needs a compare value of ARR + 1, and CCRx is 16
   // bits.
-  constexpr u64 max_reload = 65'535;
-  constexpr u64 min_reload = 2;
+  constexpr u32 max_reload = 65'535;
+  constexpr u32 min_reload = 2;
   if (p_rate.frequency_hz == 0) {
     return { .prescaler = max_prescaler, .reload = max_reload };
   }
   // The period in timer clock cycles, rounded to the nearest
   auto const cycles =
-    std::max<u64>(hal::divide<hal::rounding::round, u64>(
+    std::max<u32>(hal::divide<hal::rounding::round, u32>(
                     { .num = p_rate.clock_hz, .den = p_rate.frequency_hz }),
                   min_reload);
-  auto const prescaler = std::min<u64>(
-    hal::divide<hal::rounding::ceil, u64>({ .num = cycles, .den = max_reload }),
+  auto const prescaler = std::min<u32>(
+    hal::divide<hal::rounding::ceil, u32>({ .num = cycles, .den = max_reload }),
     max_prescaler);
-  auto const reload = std::clamp<u64>(
-    hal::divide<hal::rounding::round, u64>({ .num = cycles, .den = prescaler }),
+  auto const reload = std::clamp<u32>(
+    hal::divide<hal::rounding::round, u32>({ .num = cycles, .den = prescaler }),
     min_reload,
     max_reload);
-  // NOTE: Safe to cast without narrowing: both are at most 65,536.
-  return { .prescaler = static_cast<u32>(prescaler),
-           .reload = static_cast<u32>(reload) };
+  return { .prescaler = prescaler, .reload = reload };
 }
 
 /**
@@ -94,9 +94,9 @@ export [[nodiscard]] constexpr pwm_period pwm_periods(pwm_rate p_rate)
  */
 export [[nodiscard]] constexpr u32 pwm_compare(u16 p_duty_cycle, u32 p_reload)
 {
-  // NOTE: Safe to cast without narrowing: the result is at most p_reload.
-  return static_cast<u32>(hal::divide<hal::rounding::round, u64>(
-    { .num = u64{ p_duty_cycle } * p_reload, .den = 65'535 }));
+  // Fits in 32 bits: at most 65,535 * 65,535, plus half of 65,535 to round
+  return hal::divide<hal::rounding::round, u32>(
+    { .num = u32{ p_duty_cycle } * p_reload, .den = 65'535 });
 }
 
 /**

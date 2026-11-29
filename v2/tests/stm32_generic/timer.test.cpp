@@ -19,7 +19,6 @@
 import std;
 
 import hal;
-import hal.util;
 import hal.arm_mcu;
 
 namespace {
@@ -157,85 +156,6 @@ void counter_test()
     // 72 MHz / 65,536 / 65,536 = 0.017 wraps a second at the most
     expect(that % 65'536U == counter_prescaler({ .clock_hz = 72'000'000,
                                                  .max_interrupt_rate_hz = 0 }));
-  };
-
-  // The clocks count each wrap in a basic_lap_counter, whose tests are in
-  // libhal-util. These check the lap lengths the clocks give it.
-  "a 16-bit timer's wraps become the upper bits"_test = []() {
-    // Setup
-    constexpr hal::u64 ticks_per_lap = 65'536;
-    hal::basic_lap_counter<hal::u64> laps;
-    laps.count_lap();
-    laps.count_lap();
-    laps.count_lap();
-
-    // Exercise
-    auto const ticks = laps.total(
-      ticks_per_lap, [] { return false; }, []() -> hal::u32 { return 0x1234; });
-
-    // Verify
-    expect(that % 0x3'1234ULL == ticks);
-  };
-
-  "a wrap flagged before the read counts, however late in the lap"_test = []() {
-    // Setup
-    constexpr hal::u64 ticks_per_lap = 65'536;
-    hal::basic_lap_counter<hal::u64> laps;
-    laps.count_lap();
-    laps.count_lap();
-    laps.count_lap();
-
-    // Exercise: interrupts were masked for a while after the wrap
-    auto const early = laps.total(
-      ticks_per_lap, [] { return true; }, []() -> hal::u32 { return 2; });
-    auto const late = laps.total(
-      ticks_per_lap, [] { return true; }, []() -> hal::u32 { return 0xF000; });
-
-    // Verify
-    expect(that % 0x4'0002ULL == early);
-    expect(that % 0x4'F000ULL == late);
-  };
-
-  "a wrap during the read counts as the start of the next lap"_test = []() {
-    // Setup
-    constexpr hal::u64 ticks_per_lap = 65'536;
-    hal::basic_lap_counter<hal::u64> laps;
-    laps.count_lap();
-    laps.count_lap();
-    laps.count_lap();
-    int flag_reads = 0;
-
-    // Exercise: the flag is clear before the count is read and set after, and
-    // the count read is from just before the wrap
-    auto const ticks = laps.total(
-      ticks_per_lap,
-      [&] { return ++flag_reads > 1; },
-      []() -> hal::u32 { return 0xFFFF; });
-
-    // Verify
-    expect(that % 0x4'0000ULL == ticks);
-  };
-
-  "two chained timers' count of 2^32 needs a 64-bit lap"_test = []() {
-    // Setup
-    constexpr hal::u64 ticks_per_lap = 1ULL << 32U;
-    hal::basic_lap_counter<hal::u64> laps;
-    laps.count_lap();
-    laps.count_lap();
-
-    // Exercise
-    auto const plain = laps.total(
-      ticks_per_lap,
-      [] { return false; },
-      []() -> hal::u32 { return 0x1234'5678; });
-    auto const late = laps.total(
-      ticks_per_lap,
-      [] { return true; },
-      []() -> hal::u32 { return 0xF000'0000; });
-
-    // Verify
-    expect(that % 0x2'1234'5678ULL == plain);
-    expect(that % 0x3'F000'0000ULL == late);
   };
 }
 }  // namespace

@@ -78,7 +78,7 @@ constexpr auto enable = bit_mask::from<6>();
 
 /// Frame Format
 /// 0: msb transmitted first
-/// 1: lsb tranmitted first
+/// 1: lsb transmitted first
 constexpr auto lsb_first = bit_mask::from<7>();
 
 /// internal slave select
@@ -88,7 +88,7 @@ constexpr auto internal_slave_select = bit_mask::from<8>();
 /// 0: disable, 1: enable
 constexpr auto software_slave_management = bit_mask::from<9>();
 
-/// Recieve only
+/// Receive only
 /// 0: Full Duplex, 1: Output disable
 constexpr auto rx_only = bit_mask::from<10>();
 
@@ -129,7 +129,7 @@ constexpr auto slave_select_output_enable = bit_mask::from<2>();
 /// 0: Motorola mode, 1: TI mode
 constexpr auto frame_format = bit_mask::from<4>();
 
-/// Error interupt enable
+/// Error interrupt enable
 constexpr auto error_interrupt_enable = bit_mask::from<5>();
 
 /// Rx buffer empty interrupt enable
@@ -141,7 +141,7 @@ constexpr auto tx_buffer_empty_interrupt_enable = bit_mask::from<7>();
 
 /// SPI Status Register
 namespace status_register {
-/// Recieve buffer not empty
+/// Receive buffer not empty
 constexpr auto rx_buffer_not_empty = bit_mask::from<0>();
 
 /// Transmit buffer not empty

@@ -96,6 +96,7 @@ hal::task application(async::context& p_ctx)
   auto status_ep_in = co_await resources::usb_interrupt_in_endpoint1(p_ctx);
 
   // Device Descriptor (18 bytes)
+  // clang-format off: one descriptor field per line, comments aligned
   std::array<hal::byte, 18> const device_descriptor = {
     0x12,        // bLength (18 bytes)
     0x01,        // bDescriptorType (Device)
@@ -112,7 +113,9 @@ hal::task application(async::context& p_ctx)
     0x03,        // iSerialNumber (String #3)
     0x01,        // bNumConfigurations
   };
+  // clang-format on
 
+  // clang-format off: one descriptor field per line, comments aligned
   std::array<hal::byte, 75> config_descriptor = {
     // Configuration Descriptor
     0x09,        // bLength
@@ -187,6 +190,7 @@ hal::task application(async::context& p_ctx)
     0x00,
     0x00,
   };
+  // clang-format on
 
   // String Descriptor 0 (Language ID)
   std::array<hal::byte, 4> const lang_descriptor{
@@ -260,15 +264,15 @@ hal::task application(async::context& p_ctx)
       // SET_ADDRESS
       co_await control_endpoint->write(p_ctx, {});
       co_await control_endpoint->set_address(p_ctx, buffer[2]);
-      co_await hal::print<32>(
-        p_ctx, *console, "ZLP+SET_ADDR[%d]\n", buffer[2]);
+      co_await hal::print<32>(p_ctx, *console, "ZLP+SET_ADDR[%d]\n", buffer[2]);
     } else if (bm_request_type == 0x00 && b_request == 0x09) {
       // SET_CONFIGURATION
       configuration = buffer[2];
       co_await serial_data_ep_out->reset(p_ctx);
       co_await status_ep_out->reset(p_ctx);
       co_await control_endpoint->write(p_ctx, {});
-      co_await hal::print<16>(p_ctx, *console, "SET_CONFIG[%u]\n", configuration);
+      co_await hal::print<16>(
+        p_ctx, *console, "SET_CONFIG[%u]\n", configuration);
     } else if (bm_request_type == 0x80) {  // Device-to-host
       if (b_request == 0x06) {             // GET_DESCRIPTOR
         hal::u8 const descriptor_index = buffer[2];
@@ -304,7 +308,7 @@ hal::task application(async::context& p_ctx)
         }
       }
     } else if (hal::bit_extract<hal::bit_mask::from(5, 6)>(bm_request_type) ==
-              0x1) {
+               0x1) {
       // Class-specific (CDC) request
       switch (b_request) {
         case cdc_get_line_coding:
@@ -318,8 +322,8 @@ hal::task application(async::context& p_ctx)
             auto const host_bytes =
               co_await control_endpoint->read(p_ctx, { host_rx });
             if (host_bytes > 0) {
-              std::copy_n(host_rx.begin(), line_coding.size(),
-                         line_coding.begin());
+              std::copy_n(
+                host_rx.begin(), line_coding.size(), line_coding.begin());
             }
             co_await control_endpoint->write(p_ctx, {});
             co_await hal::write(p_ctx, *console, "cdc_set_line_coding\n");
@@ -357,7 +361,8 @@ hal::task application(async::context& p_ctx)
 
       hal::usb::endpoint_info const selected_info =
         ep_select == 1
-          ? (in_direction ? serial_data_ep_in->info() : serial_data_ep_out->info())
+          ? (in_direction ? serial_data_ep_in->info()
+                          : serial_data_ep_out->info())
           : (in_direction ? status_ep_in->info() : status_ep_out->info());
 
       switch (b_request) {

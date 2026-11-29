@@ -29,7 +29,7 @@ struct timer_reg
   hal::u32 volatile cc_enable_register;
   /// Offset: 0x24 Counter (R/W)
   hal::u32 volatile counter_register;
-  /// Offset: 0x28 Prescalar (R/W)
+  /// Offset: 0x28 Prescaler (R/W)
   hal::u32 volatile prescale_register;
   /// Offset: 0x2C Auto Reload Register (R/W)
   hal::u32 volatile auto_reload_register;  // affects frequency

@@ -30,7 +30,7 @@ struct clock_configuration
   /// Controls which clock signal is sent to the MCO pin
   static constexpr auto mco = bit_mask::from<24, 26>();
   /// Sets the USB clock divider
-  static constexpr auto usb_prescalar = bit_mask::from<22>();
+  static constexpr auto usb_prescaler = bit_mask::from<22>();
   /// Sets the PLL multiplier
   static constexpr auto pll_mul = bit_mask::from<18, 21>();
   /// If set to 1, will divide the HSE signal by 2 before sending to PLL

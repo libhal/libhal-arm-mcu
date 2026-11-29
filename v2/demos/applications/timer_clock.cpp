@@ -46,8 +46,7 @@ void application()
 
   auto const timer_hz =
     timer_clock->frequency().numerical_value_in(hal::hertz::unit);
-  auto const wide_hz =
-    wide->frequency().numerical_value_in(hal::hertz::unit);
+  auto const wide_hz = wide->frequency().numerical_value_in(hal::hertz::unit);
   auto const reference_hz =
     reference->frequency().numerical_value_in(hal::hertz::unit);
   hal::print<96>(*console,
@@ -64,8 +63,7 @@ void application()
     hal::sleep_for(1s);
     auto const timer_us =
       microseconds(timer_clock->uptime() - timer_start, timer_hz);
-    auto const wide_us =
-      microseconds(wide->uptime() - wide_start, wide_hz);
+    auto const wide_us = microseconds(wide->uptime() - wide_start, wide_hz);
     auto const reference_us =
       microseconds(reference->uptime() - reference_start, reference_hz);
     hal::print<128>(*console,

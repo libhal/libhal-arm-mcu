@@ -12,13 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <array>
-#include <cstdint>
-#include <exception>
-
 export module hal.arm_mcu.cortex_m:system_control;
+
+import std;
 
 import hal;
 import hal.util;

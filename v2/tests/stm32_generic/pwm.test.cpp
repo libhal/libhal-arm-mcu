@@ -15,10 +15,9 @@
 // pwm_periods() and pwm_compare() are pure arithmetic, so they run on the
 // host.
 
-#include <array>
-#include <cstdint>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.arm_mcu;

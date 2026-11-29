@@ -12,15 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <algorithm>
-#include <array>
-#include <cstddef>
-#include <optional>
-#include <span>
-
 module arm_mcu_demos;
+
+import std;
 
 import hal;
 import hal.arm_mcu.stm32f1;

@@ -12,15 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <algorithm>
-#include <array>
-#include <cstdint>
-#include <span>
-#include <type_traits>
-
 export module hal.arm_mcu.cortex_m:interrupt;
+
+import std;
 
 import hal;
 import hal.util;

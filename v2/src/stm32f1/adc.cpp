@@ -14,11 +14,11 @@
 
 module;
 
-#include <array>
-#include <atomic>
 #include <mutex>
 
 module hal.arm_mcu.stm32f1;
+
+import std;
 
 import hal;
 import hal.util;

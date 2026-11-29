@@ -16,10 +16,9 @@
 // on the host over a fake register block. The tests play the hardware: they
 // set the counter and call update() where the compare interrupt would come.
 
-#include <array>
-#include <cstdint>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.arm_mcu;

@@ -12,13 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <cstdint>
-
-#include <chrono>
-
 module hal.arm_mcu.stm32f1;
+
+import std;
 
 import hal;
 import hal.util;
@@ -33,26 +29,26 @@ namespace {
 /// @brief Independent Watchdog register block
 struct independent_watchdog_registers
 {
-  void set_kr(uint16_t p_value)
+  void set_kr(u16 p_value)
   {
     constexpr hal::bit_mask writeable_kr = hal::bit_mask::from(0, 15);
     hal::bit_modify(kr).insert<writeable_kr>(p_value);
   }
-  void set_pr(uint8_t p_value)
+  void set_pr(u8 p_value)
   {
     constexpr hal::bit_mask writeable_pr = hal::bit_mask::from(0, 2);
     hal::bit_modify(pr).insert<writeable_pr>(p_value);
   }
-  void set_rlr(uint16_t p_value)
+  void set_rlr(u16 p_value)
   {
     constexpr hal::bit_mask writeable_rlr = hal::bit_mask::from(0, 11);
     hal::bit_modify(rlr).insert<writeable_rlr>(p_value);
   }
 
-  uint32_t volatile kr;
-  uint32_t volatile pr;
-  uint32_t volatile rlr;
-  uint32_t volatile sr;
+  u32 volatile kr;
+  u32 volatile pr;
+  u32 volatile rlr;
+  u32 volatile sr;
 };
 
 // NOLINTBEGIN(performance-no-int-to-ptr)
@@ -62,7 +58,7 @@ inline auto* const iwdg_regs =
 
 // Reset status register (RM0008 section 8.3.10)
 inline auto* const reset_status_register =
-  reinterpret_cast<uint32_t volatile*>(0x4002'1000 + 0x24);
+  reinterpret_cast<u32 volatile*>(0x4002'1000 + 0x24);
 // NOLINTEND(performance-no-int-to-ptr)
 
 }  // namespace

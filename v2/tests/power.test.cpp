@@ -15,10 +15,9 @@
 // claim() and release() only touch software state, so they run on the host.
 // power_on() and friends write RCC registers and can't.
 
-#include <cstdlib>
-#include <exception>
-
 #include <boost/ut.hpp>
+
+import std;
 
 import hal;
 import hal.arm_mcu;

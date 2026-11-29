@@ -17,17 +17,9 @@
 // Only the unwind instructions are followed. Personality routines and their
 // language-specific data are skipped, since nothing is caught or cleaned up.
 
-module;
-
-#include <algorithm>
-#include <array>
-#include <bit>
-#include <cstddef>
-#include <cstdint>
-#include <optional>
-#include <span>
-
 module hal.arm_mcu.cortex_m;
+
+import std;
 
 import hal;
 import hal.util;

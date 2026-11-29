@@ -12,19 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <bit>
-
-#include <algorithm>
-#include <chrono>
-#include <cstddef>
-#include <cstdint>
-#include <optional>
-#include <span>
-#include <tuple>
-
 export module hal.arm_mcu.stm32_generic:spi;
+
+import std;
 
 import hal;
 import hal.util;

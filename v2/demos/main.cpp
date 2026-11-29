@@ -12,11 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <chrono>
-#include <cstddef>
-#include <exception>
-#include <new>
-
+import std;
 import arm_mcu_demos;
 import hal;
 import hal.util;

@@ -12,12 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <bitset>
-#include <cstddef>
-
 export module hal.arm_mcu.stm32f1:claim;
+
+import std;
 
 import hal;
 

@@ -1,5 +1,7 @@
 export module hal.arm_mcu.stm32_generic:registers;
 
+import std;
+
 import hal;
 import hal.util;
 

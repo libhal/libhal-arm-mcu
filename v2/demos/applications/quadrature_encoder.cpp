@@ -18,11 +18,11 @@
 
 module;
 
-#include <chrono>
 #include <cinttypes>
-#include <cstdint>
 
 module arm_mcu_demos;
+
+import std;
 
 import hal;
 import hal.util;

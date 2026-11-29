@@ -14,6 +14,8 @@
 
 module arm_mcu_demos;
 
+import std;
+
 import hal;
 
 /// Mirrors the input pin onto the status LED: the LED follows the pin's level.

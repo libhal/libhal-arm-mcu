@@ -12,11 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <cstring>
-
 export module hal.arm_mcu.cortex_m:startup;
+
+import std;
 
 import hal;
 
@@ -75,7 +73,7 @@ export void initialize_data_section()
   // RAM. CRT0.o/.s does not perform .data section initialization so it must be
   // done by initialize_platform.
   auto data_size = reinterpret_cast<hal::iptr>(&__data_size);
-  memcpy(&__data_start, &__data_source, data_size);
+  std::memcpy(&__data_start, &__data_source, data_size);
 }
 /**
  * @brief Initialize the BSS (uninitialized data section) to all zeros.
@@ -88,6 +86,6 @@ export void initialize_bss_section()
   // RAM. CRT0.o/.s does not perform .data section initialization so it must be
   // done by initialize_platform.
   auto bss_size = reinterpret_cast<hal::iptr>(&__bss_size);
-  memset(&__bss_start, 0, bss_size);
+  std::memset(&__bss_start, 0, bss_size);
 }
 }  // namespace hal::cortex_m

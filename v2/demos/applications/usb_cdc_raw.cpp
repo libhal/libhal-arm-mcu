@@ -12,16 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <algorithm>
-#include <array>
-#include <chrono>
-#include <coroutine>
-#include <span>
-#include <string_view>
-
 module arm_mcu_demos;
+
+import std;
 
 import hal;
 import hal.util;
@@ -118,59 +111,83 @@ hal::task application(async::context& p_ctx)
   // clang-format off: one descriptor field per line, comments aligned
   std::array<hal::byte, 75> config_descriptor = {
     // Configuration Descriptor
-    0x09,        // bLength
-    0x02,        // bDescriptorType (Configuration)
-    75, 0x00,    // wTotalLength (75 bytes)
-    0x02,        // bNumInterfaces
-    0x01,        // bConfigurationValue
-    0x00,        // iConfiguration (String Index)
-    0x80,        // bmAttributes (Bus Powered)
-    0x32,        // bMaxPower (100mA)
+    0x09,  // bLength
+    0x02,  // bDescriptorType (Configuration)
+    75,
+    0x00,  // wTotalLength (75 bytes)
+    0x02,  // bNumInterfaces
+    0x01,  // bConfigurationValue
+    0x00,  // iConfiguration (String Index)
+    0x80,  // bmAttributes (Bus Powered)
+    0x32,  // bMaxPower (100mA)
 
     // Interface Association Descriptor
-    0x08,        // bLength
-    0x0B,        // bDescriptorType (Interface Association)
-    0x00,        // bFirstInterface
-    0x02,        // bInterfaceCount
-    0x02,        // bFunctionClass (CDC)
-    0x02,        // bFunctionSubClass (Abstract Control Model)
-    0x01,        // bFunctionProtocol
-    0x00,        // iFunction (String Index)
+    0x08,  // bLength
+    0x0B,  // bDescriptorType (Interface Association)
+    0x00,  // bFirstInterface
+    0x02,  // bInterfaceCount
+    0x02,  // bFunctionClass (CDC)
+    0x02,  // bFunctionSubClass (Abstract Control Model)
+    0x01,  // bFunctionProtocol
+    0x00,  // iFunction (String Index)
 
     // Interface Descriptor (Control)
-    0x09,        // bLength
-    0x04,        // bDescriptorType (Interface)
-    0x00,        // bInterfaceNumber
-    0x00,        // bAlternateSetting
-    0x01,        // bNumEndpoints
-    0x02,        // bInterfaceClass (CDC)
-    0x02,        // bInterfaceSubClass (Abstract Control Model)
-    0x01,        // bInterfaceProtocol (AT Commands V.250)
-    0x00,        // iInterface (String Index)
+    0x09,  // bLength
+    0x04,  // bDescriptorType (Interface)
+    0x00,  // bInterfaceNumber
+    0x00,  // bAlternateSetting
+    0x01,  // bNumEndpoints
+    0x02,  // bInterfaceClass (CDC)
+    0x02,  // bInterfaceSubClass (Abstract Control Model)
+    0x01,  // bInterfaceProtocol (AT Commands V.250)
+    0x00,  // iInterface (String Index)
 
     // CDC Header Functional Descriptor
-    0x05, 0x24, 0x00, 0x10, 0x01,  // bcdCDC (1.10)
+    0x05,
+    0x24,
+    0x00,
+    0x10,
+    0x01,  // bcdCDC (1.10)
 
     // CDC ACM Functional Descriptor
-    0x04, 0x24, 0x02, 0x02,  // bmCapabilities
+    0x04,
+    0x24,
+    0x02,
+    0x02,  // bmCapabilities
 
     // CDC Union Functional Descriptor
-    0x05, 0x24, 0x06, 0x00, 0x01,
+    0x05,
+    0x24,
+    0x06,
+    0x00,
+    0x01,
 
     // CDC Call Management Functional Descriptor
-    0x05, 0x24, 0x01, 0x00, 0x01,
+    0x05,
+    0x24,
+    0x01,
+    0x00,
+    0x01,
 
     // Endpoint Descriptor (Control IN)
-    0x07,                                             // bLength
-    0x05,                                             // bDescriptorType
+    0x07,  // bLength
+    0x05,  // bDescriptorType
     static_cast<hal::byte>(status_ep_in->info().number),
-    0x03,                                             // bmAttributes (Interrupt)
+    0x03,  // bmAttributes (Interrupt)
     static_cast<hal::byte>(status_ep_in->info().size),
     0x00,
     0x10,  // bInterval (16 ms)
 
     // Interface Descriptor (Data)
-    0x09, 0x04, 0x01, 0x00, 0x02, 0x0A, 0x00, 0x00, 0x00,
+    0x09,
+    0x04,
+    0x01,
+    0x00,
+    0x02,
+    0x0A,
+    0x00,
+    0x00,
+    0x00,
 
     // Endpoint Descriptor (Data OUT)
     0x07,

@@ -12,13 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module;
-
-#include <algorithm>
-#include <chrono>
-#include <utility>
-
 export module hal.arm_mcu.cortex_m:waiter;
+
+import std;
 
 import hal;
 import hal.util;

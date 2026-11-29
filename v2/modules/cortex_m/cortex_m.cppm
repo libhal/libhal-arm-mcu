@@ -1,6 +1,8 @@
 
 export module hal.arm_mcu.cortex_m;
 
+import std;
+
 export import :dwt_counter;
 export import :interrupt;
 export import :stacktrace;

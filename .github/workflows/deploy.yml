@@ -7,6 +7,7 @@ on:
 
 jobs:
   gcc:
+    if: startsWith(github.ref, 'refs/tags/1.')
     uses: ./.github/workflows/deploy_with_cache.yml
     with:
       compiler_profile: hal/tc/arm-gcc
@@ -16,6 +17,7 @@ jobs:
     secrets: inherit
 
   llvm:
+    if: startsWith(github.ref, 'refs/tags/1.')
     uses: ./.github/workflows/deploy_with_cache.yml
     with:
       compiler_profile: hal/tc/llvm
@@ -23,3 +25,24 @@ jobs:
       upload_suffix: llvm
       library_dir: v1
     secrets: inherit
+
+  # v2/ is released for the platforms it supports, one package each, built
+  # with the same profiles the v2 CI creates `latest` with.
+  v2_stm32f103c8:
+    if: startsWith(github.ref, 'refs/tags/2.')
+    uses: libhal/ci/.github/workflows/package_and_upload.yml@5.x.y
+    with:
+      name: 🐉 LLVM stm32f103c8
+      runner_os: ubuntu-24.04
+      os: baremetal
+      arch: cortex-m3
+      compiler_profile: hal/tc/llvm-23
+      extra_conan_arguments: -pr:h hal/mcu/stm32f103c8
+      conan_version: 2.33.0  # first release that knows clang 23
+      dir: v2
+      build_types: MinSizeRel
+      version: ${{ github.ref_name }}
+      remote_url: https://libhal.jfrog.io/artifactory/api/conan/trunk-conan
+    secrets:
+      conan_remote_password: ${{ secrets.JFROG_LIBHAL_TRUNK_ID_TOKEN }}
+      conan_remote_user: ${{ secrets.JFROG_LIBHAL_TRUNK_ID_TOKEN_USER }}

@@ -110,7 +110,8 @@ export constexpr auto flash_clock = internal_high_speed_oscillator;
 export constexpr auto watchdog_clock_rate = internal_low_speed_oscillator;
 
 /// Available dividers for the APB bus
-export enum class apb_divider : u8 {
+export enum class apb_divider : u8
+{
   divide_by_1 = 0,
   divide_by_2 = 0b100,
   divide_by_4 = 0b101,
@@ -119,7 +120,8 @@ export enum class apb_divider : u8 {
 };
 
 /// Available dividers for the AHB bus
-export enum class ahb_divider : u8 {
+export enum class ahb_divider : u8
+{
   divide_by_1 = 0,
   divide_by_2 = 0b1000,
   divide_by_4 = 0b1001,
@@ -132,7 +134,8 @@ export enum class ahb_divider : u8 {
 };
 
 /// Available dividers for the ADC bus
-export enum class adc_divider : u8 {
+export enum class adc_divider : u8
+{
   divide_by_2 = 0b00,
   divide_by_4 = 0b01,
   divide_by_6 = 0b10,
@@ -140,14 +143,16 @@ export enum class adc_divider : u8 {
 };
 
 /// Available clock sources available for the system clock
-export enum class system_clock_select : u8 {
+export enum class system_clock_select : u8
+{
   high_speed_internal = 0b00,
   high_speed_external = 0b01,
   pll = 0b10,
 };
 
 /// PLL frequency multiplication options.
-export enum class pll_multiply : u8 {
+export enum class pll_multiply : u8
+{
   multiply_by_2 = 0b0000,
   multiply_by_3 = 0b0001,
   multiply_by_4 = 0b0010,
@@ -166,7 +171,8 @@ export enum class pll_multiply : u8 {
 };
 
 /// Available clock sources for the RTC
-export enum class rtc_source : u8 {
+export enum class rtc_source : u8
+{
   no_clock = 0b00,
   low_speed_internal = 0b01,
   low_speed_external = 0b10,
@@ -174,14 +180,16 @@ export enum class rtc_source : u8 {
 };
 
 /// Available clock sources for the PLL
-export enum class pll_source : u8 {
+export enum class pll_source : u8
+{
   internal_8mhz_divided_by_2 = 0b0,
   high_speed_external = 0b1,
   high_speed_external_divided_by_2 = 0b11,
 };
 
 /// Available dividers for the USB peripheral
-export enum class usb_divider : u8 {
+export enum class usb_divider : u8
+{
   /// Divide by 1.5
   divide_by_1_point_5 = 0,
   divide_by_1 = 1,

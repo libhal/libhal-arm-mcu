@@ -24,7 +24,8 @@ import :pin;
 
 namespace hal::stm32f1 {
 /// The receive FIFO a filter bank sends the messages it accepts to
-export enum class can_fifo : hal::u8 {
+export enum class can_fifo : hal::u8
+{
   /// FIFO 0, which the CAN1_RX0 interrupt empties
   select1 = 0,
   /// FIFO 1, which the CAN1_RX1 interrupt empties

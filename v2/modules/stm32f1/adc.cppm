@@ -26,7 +26,8 @@ namespace hal::stm32f1 {
 /**
  * @brief Analog input pins available to `adc1` and `adc2`
  */
-export enum class adc_pins : hal::u8 {
+export enum class adc_pins : hal::u8
+{
   pa0 = 0,
   pa1 = 1,
   pa2 = 2,

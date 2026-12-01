@@ -121,7 +121,8 @@ inline auto* dma2 = reinterpret_cast<dma_t*>(dma2_addr);
  * `spi3_rx` and `spi3_tx` are on DMA2, which only high density and larger
  * parts have. Every other request is on DMA1.
  */
-export enum class dma_request : u8 {
+export enum class dma_request : u8
+{
   /// DMA1 channel 1
   adc1,
   /// DMA1 channel 2

@@ -288,7 +288,8 @@ export constexpr pin pg15{ .port = 'G', .pin = 15 };
  * The following options are available to be sent to the output of the MCO
  * pin
  */
-export enum class mco_source : std::uint8_t {
+export enum class mco_source : std::uint8_t
+{
   system_clock = 0b100,
   high_speed_internal = 0b101,
   high_speed_external = 0b110,
@@ -299,7 +300,8 @@ export enum class mco_source : std::uint8_t {
  * @brief Remap pins for can bus peripheral
  *
  */
-export enum class can_pins : std::uint8_t {
+export enum class can_pins : std::uint8_t
+{
   pa11_pa12 = 0b00,
   pb9_pb8 = 0b10,
   pd0_pd1 = 0b11,

@@ -36,7 +36,8 @@ constexpr u32 beyond_bus = bus_id_offset * 3;
 constexpr u32 peripheral_count = beyond_bus + 4;
 
 /// List of each peripheral and their power on id number for this platform
-export enum class peripheral : u8 {
+export enum class peripheral : u8
+{
   dma1 = ahb_bus + 0,
   dma2 = ahb_bus + 1,
   sram = ahb_bus + 2,
@@ -100,7 +101,8 @@ export enum class peripheral : u8 {
 // cortex_m::irq_t exactly to satisfy the irq_enum concept used by the
 // interrupt handling APIs.
 /// List of interrupt request numbers for this platform
-export enum class irq : cortex_m::irq_t {
+export enum class irq : cortex_m::irq_t
+{
   /// Window WatchDog
   window_watchdog = 0,
   /// PVD through EXTI Line detection

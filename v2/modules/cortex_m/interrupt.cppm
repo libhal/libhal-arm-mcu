@@ -47,7 +47,8 @@ concept irq_enum =
  *
  * All core IRQs are enabled by default.
  */
-export enum class irq : irq_t {
+export enum class irq : irq_t
+{
   top_of_stack = -16,
   reset = -15,
   non_maskable_interrupt = -14,

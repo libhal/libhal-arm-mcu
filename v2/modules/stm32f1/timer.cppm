@@ -36,7 +36,8 @@ namespace hal::stm32f1 {
  * high-density and larger parts, such as the STM32F103ZG. On other parts,
  * constructing a clock from one of them is undefined behavior.
  */
-export enum class timer_pair : u8 {
+export enum class timer_pair : u8
+{
   timer1_timer2,
   timer1_timer3,
   timer1_timer4,

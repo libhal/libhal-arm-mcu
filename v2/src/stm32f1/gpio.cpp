@@ -200,7 +200,8 @@ output_pin::output_pin(pin p_pin,
   , m_speed(p_speed)
 {
   claim_pin(m_pin);
-  configure(p_settings);
+  // Starts low
+  configure_pin(m_pin, output_config(p_settings, m_speed));
 }
 
 output_pin::~output_pin()
@@ -209,15 +210,13 @@ output_pin::~output_pin()
   release_pin(m_pin);
 }
 
-void output_pin::configure(pin_settings const& p_settings)
-{
-  reset_pin(m_pin);
-  configure_pin(m_pin, output_config(p_settings, m_speed));
-}
-
 void output_pin::driver_configure(pin_settings const& p_settings)
 {
-  configure(p_settings);
+  // Keep driving the level the pin has. Writing the mode bits directly, with
+  // no reset_pin() first, also keeps the pin from floating in between.
+  auto config = output_config(p_settings, m_speed);
+  config.PxODR = static_cast<u8>((gpio_reg(m_pin.port).odr >> m_pin.pin) & 1U);
+  configure_pin(m_pin, config);
 }
 
 void output_pin::driver_level(bool p_high)

@@ -73,7 +73,7 @@ private:
 
   u8 driver_channel_count() override;
   void driver_frequency(hal::hertz p_frequency) override;
-  hal::hertz driver_read_frequency() override;
+  hal::hertz driver_frequency() override;
   void driver_duty_cycle(u8 p_channel, upercent16 p_duty_cycle) override;
   void driver_duty_cycles(u8 p_first,
                           std::span<upercent16 const> p_duty_cycles) override;

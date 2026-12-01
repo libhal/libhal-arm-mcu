@@ -513,16 +513,6 @@ bit_mask config_mask(u8 p_pin)
   };
 }
 
-/// Returns a bit mask indicating where the odr bit is in the output data
-/// register.
-bit_mask odr_mask(u8 p_pin)
-{
-  return {
-    .position = static_cast<std::uint32_t>(p_pin),
-    .width = 1,
-  };
-}
-
 /**
  * @brief Returns the gpio register based on the port
  *
@@ -553,12 +543,6 @@ std::uint32_t volatile& config_register(pin const& p_pin)
     return gpio_reg(p_pin.port).crl;
   }
   return gpio_reg(p_pin.port).crh;
-}
-
-/// Returns the output data register for the specific pin.
-std::uint32_t volatile& odr_register(pin const& p_pin)
-{
-  return gpio_reg(p_pin.port).odr;
 }
 
 void safely_power_on(pin const& p_pin)
@@ -712,14 +696,13 @@ export void configure_pin(pin p_pin, pin_config_t p_config)
 
   // The GPIO pins PB3, PB4, and PA15 are default initalized to be used for
   // JTAG purposes. This releases them if they are being configured
-  if ((p_pin.port == 'B' && p_pin.pin == 3) ||
-      (p_pin.port == 'B' && p_pin.pin == 4) ||
-      (p_pin.port == 'A' && p_pin.pin == 15)) {
+  if (((p_pin.port == 'B') and (p_pin.pin == 3)) or
+      ((p_pin.port == 'B') and (p_pin.pin == 4)) or
+      ((p_pin.port == 'A') and (p_pin.pin == 15))) {
     release_jtag_pins();
   }
 
   auto& config_reg = config_register(p_pin);
-  auto& odr_reg = odr_register(p_pin);
   safely_power_on(p_pin);
 
   auto const config = bit_value<u32>(0)
@@ -729,7 +712,14 @@ export void configure_pin(pin p_pin, pin_config_t p_config)
                         .get();
 
   bit_modify(config_reg).insert(config_mask(p_pin.pin), config);
-  bit_modify(odr_reg).insert(odr_mask(p_pin.pin), p_config.PxODR);
+
+  // The pin's ODR bit picks pull-up or pull-down for an input, and the
+  // starting level for an output. Write it through BSRR, which changes only
+  // this pin: reading and rewriting ODR would undo a level that an interrupt
+  // or another thread set on another pin of the port in between.
+  u32 const bsrr_bit =
+    (p_config.PxODR != 0) ? p_pin.pin : (static_cast<u32>(p_pin.pin) + 16U);
+  gpio_reg(p_pin.port).bsrr = 1U << bsrr_bit;
 }
 
 /**

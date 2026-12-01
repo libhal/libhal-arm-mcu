@@ -122,7 +122,7 @@ void pwm_base::driver_frequency(hal::hertz p_frequency)
   m_driver.resume_updates();
 }
 
-hal::hertz pwm_base::driver_read_frequency()
+hal::hertz pwm_base::driver_frequency()
 {
   // From the registers, rounded to the nearest hertz: 50 Hz at 72 MHz is
   // 49.9997 Hz, which rounding down would report as 49.

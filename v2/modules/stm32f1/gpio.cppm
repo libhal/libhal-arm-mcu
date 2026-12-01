@@ -98,6 +98,9 @@ public:
   /**
    * @brief Configure a pin as an output
    *
+   * The pin starts low. Calling `configure()` later keeps the level it is
+   * driving.
+   *
    * @param p_pin - port & pin selection
    * @param p_settings - settings to apply to the output pin
    * @param p_speed - maximum output slew-rate for the pin
@@ -120,7 +123,6 @@ public:
   ~output_pin();
 
 private:
-  void configure(hal::pin_settings const& p_settings);
   void driver_configure(hal::pin_settings const& p_settings) override;
   void driver_level(bool p_high) override;
   bool driver_level() override;

@@ -24,7 +24,8 @@ import :registers;
 
 namespace hal::stm32_generic {
 /// One of a timer's four channels
-export enum class timer_channel : u8 {
+export enum class timer_channel : u8
+{
   ch1,
   ch2,
   ch3,

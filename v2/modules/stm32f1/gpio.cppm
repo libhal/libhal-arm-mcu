@@ -29,7 +29,8 @@ namespace hal::stm32f1 {
  * Values match the MODE[1:0] bits for output pins (see "Table 21. Output
  * MODE bits" in RM0008).
  */
-export enum class output_speed : hal::u8 {
+export enum class output_speed : hal::u8
+{
   max_10_mhz = 0b01,
   max_2_mhz = 0b10,
   max_50_mhz = 0b11,

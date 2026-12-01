@@ -29,9 +29,11 @@ namespace {
 pin_config_t output_config(hal::pin_settings const& p_settings,
                            output_speed p_speed)
 {
+  // CNF1 picks alternate function (1) over GPIO (0), and CNF0 picks
+  // open-drain (1) over push-pull (0) (RM0008, GPIOx_CRL and GPIOx_CRH)
   return {
-    .CNF1 = static_cast<u8>(p_settings.open_drain ? 1 : 0),
-    .CNF0 = 0,
+    .CNF1 = 0,
+    .CNF0 = static_cast<u8>(p_settings.open_drain ? 1 : 0),
     .MODE = static_cast<u8>(p_speed),
     .PxODR = 0,
   };

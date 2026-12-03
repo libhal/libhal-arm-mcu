@@ -69,13 +69,14 @@
 ```{doxygenfunction} hal::cortex_m::initialize_interrupts(std::span< interrupt_pointer > p_vector_table)
 ```
 
-```{doxygenfunction} hal::cortex_m::initialize_interrupts()
+```{cpp:namespace} hal::cortex_m
+```
+
+```{doxygengroup} NumericInterruptInitialization
+:content-only:
 ```
 
 ## Enumeration interrupt APIs
-
-```{cpp:namespace} hal::cortex_m
-```
 
 ```{doxygengroup} Enum
 :content-only:

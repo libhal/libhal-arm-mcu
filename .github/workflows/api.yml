@@ -15,6 +15,12 @@
 name: 📚 Deploy APIs
 
 on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "v2/docs/**"
+      - "v2/modules/**"
+      - ".github/workflows/api.yml"
   release:
     types:
       - published
@@ -30,6 +36,9 @@ jobs:
   api:
     uses: libhal/ci/.github/workflows/api_docs_gen.yml@5.x.y
     with:
+      # Pull requests validate docs without publishing or creating API PRs.
+      version: ${{ github.event.pull_request.head.sha || github.ref_name }}
+      dry_run: ${{ github.event_name == 'pull_request' }}
       # Keep stable v1 headers and v2 modules in separate API references.
       # The main branch previews the current v2 APIs.
       dir: ${{ startsWith(github.ref_name, '1.') && '.' || 'v2' }}

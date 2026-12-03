@@ -1,3 +1,5 @@
+/// @cond INTERNAL
+
 export module hal.arm_mcu.stm32_generic:registers;
 
 import std;
@@ -130,3 +132,5 @@ struct timer_bits
   static constexpr auto main_output_enable = hal::bit_mask::from<15>();
 };
 }  // namespace hal::stm32_generic
+
+/// @endcond

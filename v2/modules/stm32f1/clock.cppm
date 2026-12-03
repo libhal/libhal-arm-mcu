@@ -24,6 +24,7 @@ import :power;
 
 namespace hal::stm32f1 {
 
+/// @cond INTERNAL
 /// Bit masks for the CFGR register
 struct clock_configuration
 {
@@ -94,6 +95,8 @@ struct rtc_register
     return hal::bit_modify(rcc->bdcr);
   }
 };
+
+/// @endcond
 
 /// Constant for the frequency of the LSE
 export constexpr auto internal_low_speed_oscillator =
@@ -195,6 +198,7 @@ export enum class usb_divider : u8
   divide_by_1 = 1,
 };
 
+/// Oscillator sources and bus dividers applied by configure_clocks().
 export struct clock_tree
 {
   /// Defines the frequency of the high speed external clock signal
@@ -206,14 +210,19 @@ export struct clock_tree
   /// Defines the configuration of the PLL
   struct pll_t
   {
+    /// Enable this clock source when applying the configuration.
     bool enable = false;
+    /// Clock signal that feeds the PLL.
     pll_source source = pll_source::internal_8mhz_divided_by_2;
+    /// Multiplier applied to the PLL input clock.
     pll_multiply multiply = pll_multiply::multiply_by_2;
+    /// Divider between the PLL output and the USB peripheral.
     struct usb_divider_t
     {
+      /// Divide the PLL output to obtain the USB clock.
       usb_divider divider = usb_divider::divide_by_1_point_5;
-    } usb = {};
-  } pll = {};
+    } usb = {};  ///< USB clock divider settings.
+  } pll = {};    ///< PLL clock source and multiplier settings.
 
   /// Defines which clock source will be use for the system.
   /// @warning System will lock up in the following situations:
@@ -226,31 +235,37 @@ export struct clock_tree
   /// Defines the configuration for the RTC
   struct rtc_t
   {
+    /// Enable this clock source when applying the configuration.
     bool enable = false;
+    /// Clock signal that feeds the RTC.
     rtc_source source = rtc_source::no_clock;
-  } rtc = {};
+  } rtc = {};  ///< RTC clock enable and source settings.
 
   /// Defines the configuration of the dividers beyond system clock mux.
   struct ahb_t
   {
+    /// Divide the system clock to obtain the AHB clock.
     ahb_divider divider = ahb_divider::divide_by_1;
     /// Maximum rate of 36 MHz
     struct apb1_t
     {
+      /// Divide the AHB clock to obtain this APB bus clock.
       apb_divider divider = apb_divider::divide_by_1;
-    } apb1 = {};
+    } apb1 = {};  ///< APB1 bus divider settings.
 
     /// Maximum rate of 72 MHz
     struct apb2_t
     {
+      /// Divide the AHB clock to obtain this APB bus clock.
       apb_divider divider = apb_divider::divide_by_1;
       /// Maximum of 14 MHz
       struct adc_t
       {
+        /// Divide the APB2 clock to obtain the ADC clock.
         adc_divider divider = adc_divider::divide_by_2;
-      } adc = {};
-    } apb2 = {};
-  } ahb = {};
+      } adc = {};  ///< ADC clock divider settings.
+    } apb2 = {};   ///< APB2 bus and ADC divider settings.
+  } ahb = {};      ///< AHB and downstream bus divider settings.
 };
 
 /// @attention If configuration of the system clocks is desired, one should

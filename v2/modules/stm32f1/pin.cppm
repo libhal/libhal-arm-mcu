@@ -307,6 +307,7 @@ export enum class can_pins : std::uint8_t
   pd0_pd1 = 0b11,
 };
 
+/// @cond INTERNAL
 /// Alternate function I/O (AFIO) register map
 struct alternative_function_io_t
 {
@@ -363,6 +364,8 @@ struct gpio_t
   u32 volatile brr;
   u32 volatile lckr;
 };
+
+/// @endcond
 
 /**
  * @brief Map the CONFIG flags for each pin use case
@@ -444,6 +447,7 @@ export constexpr pin_config_t input_pull_up = {
   .PxODR = 0b1,  // Pull Up
 };
 
+/// @cond INTERNAL
 constexpr auto cnf1 = bit_mask::from<3>();
 constexpr auto cnf0 = bit_mask::from<2>();
 constexpr auto mode = bit_mask::from<0, 1>();
@@ -459,52 +463,90 @@ constexpr auto reset_pin_config = bit_value<u32>(0)
                                     .insert<mode>(input_float.MODE)
                                     .get();
 
+/// @endcond
+
 /// Bit masks for the AFIO MAPR register
 export struct pin_remap
 {
+  /// ADC2 external regular trigger remapping
   static constexpr auto adc2_etrgreg_remap = hal::bit_mask::from<20>();
+  /// ADC2 external injected trigger remapping
   static constexpr auto adc2_etrginj_remap = hal::bit_mask::from<19>();
+  /// ADC1 external regular trigger remapping
   static constexpr auto adc1_etrgreg_remap = hal::bit_mask::from<18>();
+  /// ADC1 external injected trigger remapping
   static constexpr auto adc1_etrginj_remap = hal::bit_mask::from<17>();
+  /// TIM5 channel 4 internal signal remapping
   static constexpr auto tim5ch4_iremap = hal::bit_mask::from<16>();
+  /// PD0 and PD1 oscillator pin remapping
   static constexpr auto pd01_remap = hal::bit_mask::from<15>();
+  /// CAN1 pin remapping
   static constexpr auto can1_remap = hal::bit_mask::from<13, 14>();
+  /// TIM4 pin remapping
   static constexpr auto tim4_remap = hal::bit_mask::from<12>();
+  /// TIM3 pin remapping
   static constexpr auto tim3_remap = hal::bit_mask::from<10, 11>();
+  /// TIM2 pin remapping
   static constexpr auto tim2_remap = hal::bit_mask::from<8, 9>();
+  /// TIM1 pin remapping
   static constexpr auto tim1_remap = hal::bit_mask::from<6, 7>();
+  /// USART3 pin remapping
   static constexpr auto usart3_remap = hal::bit_mask::from<4, 5>();
+  /// USART2 pin remapping
   static constexpr auto usart2_remap = hal::bit_mask::from<3>();
+  /// USART1 pin remapping
   static constexpr auto usart1_remap = hal::bit_mask::from<2>();
+  /// I2C1 pin remapping
   static constexpr auto i2c1_remap = hal::bit_mask::from<1>();
+  /// SPI1 pin remapping
   static constexpr auto spi1_remap = hal::bit_mask::from<0>();
 };
 
 /// Bit masks for the AFIO MAPR2 register
 export struct pin_remap2
 {
+  /// Ethernet precision time protocol pulse output remapping
   static constexpr auto ptp_pps_remap = hal::bit_mask::from<30>();
+  /// TIM2 internal trigger 1 remapping
   static constexpr auto tim2itr1_iremap = hal::bit_mask::from<29>();
+  /// SPI3 pin remapping
   static constexpr auto spi3_remap = hal::bit_mask::from<28>();
+  /// Serial wire and JTAG debug port configuration
   static constexpr auto swj_cfg = hal::bit_mask::from<26, 24>();
+  /// Ethernet MII or RMII interface selection
   static constexpr auto mii_rmii_sel = hal::bit_mask::from<23>();
+  /// CAN2 pin remapping
   static constexpr auto can2_remap = hal::bit_mask::from<22>();
+  /// Ethernet pin remapping
   static constexpr auto eth_remap = hal::bit_mask::from<21>();
 
+  /// TIM5 channel 4 internal signal remapping
   static constexpr auto tim5ch4_iremap = hal::bit_mask::from<16>();
+  /// PD0 and PD1 oscillator pin remapping
   static constexpr auto pd01_remap = hal::bit_mask::from<15>();
+  /// CAN1 pin remapping
   static constexpr auto can1_remap = hal::bit_mask::from<14, 13>();
+  /// TIM4 pin remapping
   static constexpr auto tim4_remap = hal::bit_mask::from<12>();
+  /// TIM3 pin remapping
   static constexpr auto tim3_remap = hal::bit_mask::from<11, 10>();
+  /// TIM2 pin remapping
   static constexpr auto tim2_remap = hal::bit_mask::from<9, 8>();
+  /// TIM1 pin remapping
   static constexpr auto tim1_remap = hal::bit_mask::from<7, 6>();
+  /// USART3 pin remapping
   static constexpr auto usart3_remap = hal::bit_mask::from<5, 4>();
+  /// USART2 pin remapping
   static constexpr auto usart2_remap = hal::bit_mask::from<3>();
+  /// USART1 pin remapping
   static constexpr auto usart1_remap = hal::bit_mask::from<2>();
+  /// I2C1 pin remapping
   static constexpr auto i2c1_remap = hal::bit_mask::from<1>();
+  /// SPI1 pin remapping
   static constexpr auto spi1_remap = hal::bit_mask::from<0>();
 };
 
+/// @cond INTERNAL
 /// Returns a bit mask indicating where the config bits are in the config
 /// registers.
 bit_mask config_mask(u8 p_pin)
@@ -595,6 +637,8 @@ void safely_power_on(pin const& p_pin)
   }
 }
 
+/// @endcond
+
 /**
  * @brief Make JTAG pins not associated with SWD available as IO
  *
@@ -615,6 +659,7 @@ export void release_jtag_pins()
     .insert<swj_config>(written_swj_config);
 }
 
+/// @cond INTERNAL
 /// One bit per pin of ports A to G, set while a driver has claimed the pin.
 constinit std::bitset<std::size_t{ 7 } * 16U> claimed_pins{};
 
@@ -633,6 +678,8 @@ std::size_t pin_index(pin p_pin)
   }
   return static_cast<std::size_t>(p_pin.port - 'A') * 16 + p_pin.pin;
 }
+
+/// @endcond
 
 /**
  * @brief Claim a pin for one driver's exclusive use

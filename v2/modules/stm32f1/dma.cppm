@@ -24,6 +24,7 @@ namespace hal::stm32f1 {
 /// handle.
 export constexpr u32 max_dma_length = 65'535;
 
+/// @cond INTERNAL
 /// Namespace for the DMA controller's register map and channel configuration
 /// (CCR) bit masks.
 namespace dma {
@@ -109,6 +110,8 @@ inline auto* dma1 = reinterpret_cast<dma_t*>(dma1_addr);
 inline auto* dma2 = reinterpret_cast<dma_t*>(dma2_addr);
 // NOLINTEND(performance-no-int-to-ptr)
 }  // namespace dma
+
+/// @endcond
 
 /**
  * @brief A peripheral's DMA request line

@@ -29,4 +29,9 @@ permissions:
 jobs:
   api:
     uses: libhal/ci/.github/workflows/api_docs_gen.yml@5.x.y
+    with:
+      # Keep stable v1 headers and v2 modules in separate API references.
+      # The main branch previews the current v2 APIs.
+      dir: ${{ startsWith(github.ref_name, '1.') && '.' || 'v2' }}
+      warnings_as_errors: ${{ !startsWith(github.ref_name, '1.') }}
     secrets: inherit

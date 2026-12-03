@@ -20,6 +20,7 @@ import hal;
 import hal.util;
 
 namespace hal::stm32_generic {
+/// @cond INTERNAL
 /// Namespace for the status registers (SR) bit masks
 namespace status_reg {
 /// Indicates if the transmit data register is empty and can be loaded with
@@ -57,6 +58,8 @@ constexpr auto control_settings3 = hal::bit_value(0UL)
                                      .to<std::uint16_t>();
 }  // namespace control_reg
 
+/// @endcond
+
 /**
  * @brief Compute the baud rate register (BRR) value for a baud rate
  *
@@ -90,6 +93,7 @@ export [[nodiscard]] u16 compute_usart_brr(hertz p_frequency, hertz p_baud_rate)
   return static_cast<u16>(brr);
 }
 
+/// @cond INTERNAL
 struct usart_t
 {
   std::uint32_t volatile status;
@@ -100,6 +104,8 @@ struct usart_t
   std::uint32_t volatile control3;
   std::uint32_t volatile guard_time_and_prescale;
 };
+
+/// @endcond
 
 /**
  * @brief A generic uart implementation for all stm32 series MCUs

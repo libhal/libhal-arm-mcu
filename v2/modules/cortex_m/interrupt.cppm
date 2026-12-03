@@ -25,6 +25,10 @@ import :system_control;
  * @defgroup Enum APIs involving enumerations
  *
  */
+/**
+ * @defgroup NumericInterruptInitialization Interrupt initialization with
+ * numeric IRQs
+ */
 namespace hal::cortex_m {
 /// Used specifically for defining an interrupt vector table of addresses.
 export using interrupt_pointer = void (*)();
@@ -561,6 +565,7 @@ export void initialize_interrupts(std::span<interrupt_pointer> p_vector_table)
 }
 
 /**
+ * @ingroup NumericInterruptInitialization
  * @brief Initializes the interrupt vector table.
  *
  * This template function does the following:

@@ -38,6 +38,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect source changes
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      library: ${{ steps.filter.outputs.library }}
+      demos: ${{ steps.filter.outputs.demos }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          base: ${{ github.event_name == 'push' && github.event.before || '' }}
+          filters: |
+            library:
+              - 'v2/{modules,src,include,tests,test_package}/**/*.{c,cc,cpp,cxx,cppm,h,hh,hpp,hxx,inc,inl,s,S,asm,ld,cmake}'
+              - 'v2/{CMakeLists.txt,conanfile.py}'
+              - 'v2/test_package/{CMakeLists.txt,conanfile.py}'
+              - 'v2/{cmake,linker_scripts}/**'
+            demos:
+              - 'v2/demos/**/*.{c,cc,cpp,cxx,cppm,h,hh,hpp,hxx,inc,inl,s,S,asm,ld,cmake}'
+              - 'v2/demos/**/{CMakeLists.txt,conanfile.py}'
+
   # Formatting, spelling and whitespace for v2/, from .pre-commit-config.yaml
   pre-commit:
     name: 🧹 Lint
@@ -51,6 +76,8 @@ jobs:
 
   # Builds the package on a host and runs its unit tests and test_package.
   host:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.library == 'true' }}
     uses: libhal/ci/.github/workflows/package_and_upload.yml@5.x.y
     with:
       name: 🐉 LLVM 🐧 Linux x86_64
@@ -66,6 +93,8 @@ jobs:
   # Builds the package for a real MCU, then the demos against it. The package
   # is created as libhal-arm-mcu/latest, which is what the demos require.
   demos:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.library == 'true' || needs.changes.outputs.demos == 'true' }}
     name: 🐉 LLVM demos ${{ matrix.platform }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30

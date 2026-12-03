@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+/// @cond INTERNAL
+
 export module hal.arm_mcu.stm32f1:claim;
 
 import std;
@@ -60,3 +62,5 @@ void claim_or_throw(std::bitset<N>& p_claimed,
   p_claimed[p_index] = true;
 }
 }  // namespace hal::stm32f1
+
+/// @endcond

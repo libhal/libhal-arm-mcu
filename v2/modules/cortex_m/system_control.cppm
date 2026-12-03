@@ -24,6 +24,7 @@ import hal.util;
  *
  */
 namespace hal::cortex_m {
+/// @cond INTERNAL
 /// Structure type to access the System Control Block (SCB).
 struct scb_registers_t
 {
@@ -78,6 +79,8 @@ constexpr auto scb_address = static_cast<uptr>(0xE000'ED00UL);
 auto* scb =
   // NOLINTNEXTLINE(performance-no-int-to-ptr)
   reinterpret_cast<scb_registers_t*>(scb_address);
+
+/// @endcond
 
 /**
  * @brief Enable the floating point unit coprocessor
@@ -191,6 +194,7 @@ export void enable_all_interrupts()
 #endif
 }
 
+/// @cond INTERNAL
 /// IPSR bits holding the number of the exception currently being serviced.
 /// Zero means the CPU is in thread mode.
 constexpr auto exception_number = hal::bit_mask::from<0, 8>();
@@ -250,6 +254,8 @@ void sleep_until(auto p_done)
     enable_all_interrupts();
   }
 }
+
+/// @endcond
 
 /**
  * @brief Check if debugger is connected via CoreDebug->DHCSRd

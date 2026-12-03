@@ -325,6 +325,7 @@ export struct timer8
                                   .remaps = 0b0001 };
 };
 
+/// @cond INTERNAL
 // ---- Shared by the timer drivers, not exported ----------------------------
 
 /// Every timer pin, for the compile-time lookups and messages
@@ -660,6 +661,8 @@ struct claimed_timer_pair
  * either timer. Neither is claimed then.
  */
 claimed_timer_pair claim_timer_pair(timer_pair p_pair);
+
+/// @endcond
 
 // ---- Drivers ---------------------------------------------------------------
 

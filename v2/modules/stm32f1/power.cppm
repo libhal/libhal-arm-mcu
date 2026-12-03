@@ -23,6 +23,7 @@ import :claim;
 import :constants;
 
 namespace hal::stm32f1 {
+/// @cond INTERNAL
 /// Register map for the Reset and Clock Control (RCC) peripheral
 struct reset_and_clock_control_t
 {
@@ -120,6 +121,8 @@ std::size_t claim_index(peripheral p_peripheral)
   }
   return index;
 }
+
+/// @endcond
 
 /**
  * @brief Claim a peripheral for one driver's exclusive use

@@ -22,6 +22,7 @@ import hal.util;
 import :dma;
 
 namespace hal::stm32_generic {
+/// @cond INTERNAL
 /// stm32 spi peripheral register map
 struct spi_reg_t
 {
@@ -187,6 +188,8 @@ std::uint16_t select_baud_rate_control(hal::hertz p_peripheral_clock_speed,
   auto const prescaler = std::clamp(divider, min_prescaler, max_prescaler);
   return static_cast<std::uint16_t>(std::bit_width(prescaler - 1U) - 1);
 }
+
+/// @endcond
 
 /**
  * @brief Compute the spi bus clock rate that `configure()` would achieve for

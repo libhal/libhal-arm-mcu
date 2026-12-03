@@ -18,15 +18,27 @@ microcontrollers.
 
 ## 📚 Software APIs & Usage
 
-To learn about the available drivers and APIs see the headers
-[`include/libhal-arm-mcu`](https://github.com/libhal/libhal-arm-mcu/tree/main/include/libhal-arm-mcu)
-directory.
+The [API reference](https://libhal.github.io/api/libhal-arm-mcu/main/) has a
+version selector. Each release documents only its own major version:
 
-To see how each driver is used see the
-[`demos/`](https://github.com/libhal/libhal-arm-mcu/tree/main/demos) directory.
+- `1.*` releases use the headers in `v1/include` and the reference in `docs/`.
+- `2.*` releases, including alphas, use the modules in `v2/modules` and the
+  reference in `v2/docs/`. The `main` reference also previews v2.
 
-Fully rendered Doxygen APIs will be provided when
-[issue#37](https://github.com/libhal/libhal-arm-mcu/issues/37) is closed.
+Build either reference locally from the repository root:
+
+```sh
+python3 -m pip install -r docs/requirements.txt
+conan hal docs docs
+conan hal docs --warnings-as-errors v2/docs
+```
+
+The HTML output is in `docs/build/local/` or `v2/docs/build/local/`, respectively.
+Add v2 peripheral pages to `v2/docs/` and its corresponding table of contents.
+The references share a theme, but keep their source pages and Doxygen XML
+separate. The v2 CI build treats Doxygen and Sphinx warnings as errors.
+
+For usage examples, see `v1/demos/` or `v2/demos/`.
 
 ## 🧰 Setup
 

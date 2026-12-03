@@ -22,6 +22,7 @@ import hal.util;
 import :interrupt;
 
 namespace hal::cortex_m {
+/// @cond INTERNAL
 /// Structure type to access the System Timer (SysTick).
 struct systick_register_t
 {
@@ -77,6 +78,8 @@ void systick_stop()
   hal::bit_modify(sys_tick->control)
     .clear<systick_control_register::enable_counter>();
 }
+
+/// @endcond
 
 /**
  * @brief SysTick driver for the ARM Cortex Mx series chips.

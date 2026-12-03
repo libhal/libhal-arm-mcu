@@ -28,6 +28,7 @@ import :system_control;
 namespace hal::cortex_m {
 /// Used specifically for defining an interrupt vector table of addresses.
 export using interrupt_pointer = void (*)();
+/// Signed interrupt number: negative for core exceptions, nonnegative for IRQs.
 export using irq_t = i16;
 
 /**
@@ -68,8 +69,10 @@ export enum class irq : irq_t
 };
 // NOLINTEND(performance-enum-size)
 
+/// The first core exception number; its magnitude is the core vector count.
 export constexpr auto core_interrupts = static_cast<irq_t>(irq::top_of_stack);
 
+/// @cond INTERNAL
 /// Structure type to access the Nested Vectored Interrupt Controller (NVIC)
 struct nvic_register_t
 {
@@ -135,6 +138,8 @@ void nvic_disable_irq(irq_t p_irq)
   auto* interrupt_clear = &nvic->icer[register_index(p_irq)];
   *interrupt_clear = register_bit(p_irq);
 }
+
+/// @endcond
 
 /**
  * @brief A default interrupt handler that loops forever
@@ -231,6 +236,7 @@ export bool interrupt_vector_table_initialized()
   return get_interrupt_vector_table_address() == vector_base;
 }
 
+/// @cond INTERNAL
 bool is_valid_irq_request(irq_t p_irq)
 {
   if (not interrupt_vector_table_initialized()) {
@@ -246,6 +252,8 @@ bool is_valid_irq_request(irq_t p_irq)
 
   return true;
 }
+
+/// @endcond
 
 /**
  * @brief Get a reference to interrupt vector table object
@@ -595,7 +603,8 @@ void initialize_interrupts()
  * template<size_t vector_count> initialize_interrupts(),
  * but accepts an enumeration class object.
  *
- * @tparam enum_vector_count - this parameter should always be set to the
+ * @ingroup Enum
+ * @tparam max_possible_irq - this parameter should always be set to the
  * `hal::platform::irq::max`.
  */
 export template<irq_enum auto max_possible_irq>

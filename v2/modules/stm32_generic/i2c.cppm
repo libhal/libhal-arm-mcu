@@ -24,6 +24,7 @@ import :dma;
 
 namespace hal::stm32_generic {
 /// SPI Control Register 1 (mirrors the field layout, but for i2c cr1)
+/// @cond INTERNAL
 namespace i2c_cr1 {
 /// 0: I2C Peripheral not under reset
 /// 1: I2C Peripheral under reset state
@@ -249,6 +250,8 @@ struct i2c_reg_t
   /// Noise filter reg (CH 18.6.10)
   hal::u32 volatile filter;
 };
+
+/// @endcond
 
 /// Clock control and rise time settings for an STM32 I2C bus
 export struct i2c_timing

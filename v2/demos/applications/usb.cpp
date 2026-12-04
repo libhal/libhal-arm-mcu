@@ -126,13 +126,14 @@ public:
     if (not m_port_connected or not m_control_line_state.dtr()) {
       return;
     }
+    // At full speed the host asks for bulk data about every millisecond while
+    // it reads the port
+    constexpr auto time_limit = std::chrono::milliseconds(10);
     try {
-      hal::usb::write_and_flush(*m_serial_tx, p_data);
-    } catch (hal::operation_not_permitted const&) {
-      // Thrown by an IN endpoint when the bus is suspended without wakeup
-      // permission: the endpoint cannot wake the host and cannot fulfil the
-      // write, so treat the port as disconnected until the next successful
-      // host interaction.
+      hal::usb::write_and_flush(*m_serial_tx, p_data, time_limit);
+    } catch (hal::timed_out const&) {
+      // The host stopped reading, or suspended the bus. Treat the port as
+      // closed until the host sends data again.
       m_port_connected = false;
     }
   }

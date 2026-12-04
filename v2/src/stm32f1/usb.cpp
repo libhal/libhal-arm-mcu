@@ -251,12 +251,6 @@ void notify_bus_event(hal::usb::bus_event_callback* p_callback,
 }  // namespace
 
 usb::usb()
-  : usb(settings{})
-{
-}
-
-usb::usb(settings const& p_settings)
-  : m_write_time_limit(p_settings.write_time_limit)
 {
   using namespace std::chrono_literals;
   using namespace mp_units::si::unit_symbols;
@@ -474,18 +468,26 @@ void usb::release_endpoint(u8 p_endpoint) noexcept
   m_packet_sizes[p_endpoint] = 0;
 }
 
-void usb::write(u8 p_endpoint, mem::scatter_span<byte const> p_data)
+void usb::write(u8 p_endpoint,
+                mem::scatter_span<byte const> p_data,
+                time_duration p_time_limit)
 {
   auto& entry = descriptor(p_endpoint);
   auto* const memory = packet_memory(entry.transmit_address);
   u32 const size = m_packet_sizes[p_endpoint];
   u32 count = entry.transmit_count;
+  // Bytes an earlier write left in packet memory go out before this write's
+  u32 const carried = count;
+  u32 sent = 0;
 
   for (auto const chunk : p_data.spans()) {
     for (auto const data : chunk) {
       if (count == size) {
         entry.transmit_count = count;
-        transmit(p_endpoint);
+        if (not transmit(p_endpoint, p_time_limit)) {
+          throw hal::timed_out(this, (sent > carried) ? (sent - carried) : 0U);
+        }
+        sent += count;
         count = 0;
       }
       auto& word = memory[count / 2U];
@@ -499,20 +501,18 @@ void usb::write(u8 p_endpoint, mem::scatter_span<byte const> p_data)
   }
   entry.transmit_count = count;
 
-  if (p_data.length() == 0) {
-    transmit(p_endpoint);
+  if ((p_data.length() == 0) and not transmit(p_endpoint, p_time_limit)) {
+    throw hal::timed_out(this);
   }
 }
 
-void usb::transmit(u8 p_endpoint)
+bool usb::transmit(u8 p_endpoint, time_duration p_time_limit)
 {
   using namespace std::chrono_literals;
   using reg = endpoint_register;
 
-  if (bit_is_set<control::force_suspend>(usb_reg->cntr)) {
-    if (not m_remote_wakeup) {
-      throw hal::operation_not_permitted(this);
-    }
+  // Without remote wakeup, the packet waits for the host to resume the bus
+  if (m_remote_wakeup and bit_is_set<control::force_suspend>(usb_reg->cntr)) {
     // RM0008 section 23.4.5: signal resume for 1 to 15 ms to wake the host
     bit_modify(usb_reg->cntr)
       .clear<control::force_suspend>()
@@ -528,14 +528,15 @@ void usb::transmit(u8 p_endpoint)
   // packet
   set_status<reg::transmit_status>(p_endpoint, endpoint_status::valid);
   while (has_status<reg::transmit_status>(p_endpoint, endpoint_status::valid)) {
-    if (not operation.block_for(m_write_time_limit) and
+    if (not operation.block_for(p_time_limit) and
         has_status<reg::transmit_status>(p_endpoint, endpoint_status::valid)) {
       set_status<reg::transmit_status>(p_endpoint, endpoint_status::nak);
       descriptor(p_endpoint).transmit_count = 0;
-      throw hal::timed_out(this);
+      return false;
     }
   }
   descriptor(p_endpoint).transmit_count = 0;
+  return true;
 }
 
 usize usb::read(u8 p_endpoint, mem::scatter_span<byte> p_buffer)
@@ -608,13 +609,14 @@ void usb::driver_set_address(u8 p_address)
   usb_reg->daddr = enable_function.value<u32>() | (p_address & 0x7FU);
 }
 
-void usb::driver_write(mem::scatter_span<byte const> p_data)
+void usb::driver_write(mem::scatter_span<byte const> p_data,
+                       time_duration p_time_limit)
 {
   using reg = endpoint_register;
   // Stall the host's status packet until the data stage is over
   set_status<reg::receive_status>(0, endpoint_status::stall);
   set_status<reg::transmit_status>(0, endpoint_status::nak);
-  write(0, p_data);
+  write(0, p_data, p_time_limit);
   if (p_data.length() == 0) {
     // The last packet has gone out. Stall further IN requests and take the
     // host's status packet.
@@ -716,9 +718,10 @@ void usb::endpoints<In, Out>::in_endpoint::driver_reset()
 
 template<class In, class Out>
 void usb::endpoints<In, Out>::in_endpoint::driver_write(
-  mem::scatter_span<byte const> p_data)
+  mem::scatter_span<byte const> p_data,
+  time_duration p_time_limit)
 {
-  m_pair->m_usb->write(m_pair->m_number, p_data);
+  m_pair->m_usb->write(m_pair->m_number, p_data, p_time_limit);
 }
 
 template<class In, class Out>

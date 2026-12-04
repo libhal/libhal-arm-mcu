@@ -37,8 +37,8 @@ namespace hal::stm32f1 {
  * which leaves 320 bytes for the pairs. A pair takes twice its packet size.
  *
  * A write fills the endpoint's packet memory and sends a packet each time it
- * fills up. Writing nothing (`write({})`) sends what is left, or a zero length
- * packet if nothing is.
+ * fills up. Writing nothing (`write({}, time_limit)`) sends what is left, or a
+ * zero length packet if nothing is.
  *
  * On the STM32F103, USB and CAN1 share their packet memory and can't run at
  * the same time, so the driver also claims CAN1.
@@ -85,27 +85,9 @@ public:
     bytes64 = 64,
   };
 
-  /// Settings applied when a `hal::stm32f1::usb` is constructed
-  struct settings
-  {
-    /// How long a write waits for the host to take a packet before throwing
-    /// `hal::timed_out`. A host only takes packets from an IN endpoint while
-    /// software on it reads that endpoint.
-    std::chrono::milliseconds write_time_limit = std::chrono::milliseconds(10);
-  };
-
   /// How many endpoint numbers the peripheral has, including the control
   /// endpoint's
   static constexpr u8 endpoint_count = 8;
-
-  /**
-   * @brief Claim the USB peripheral and power it on, with default settings
-   *
-   * @throws hal::device_or_resource_busy - if another driver has claimed USB,
-   * CAN1 (which shares USB's memory), PA11 or PA12
-   * @throws hal::operation_not_supported - if the USB clock isn't 48 MHz
-   */
-  usb();
 
   /**
    * @brief Claim the USB peripheral and power it on
@@ -113,12 +95,11 @@ public:
    * It starts with the device function enabled at address 0, ready for the
    * host's bus reset.
    *
-   * @param p_settings - how long writes wait
    * @throws hal::device_or_resource_busy - if another driver has claimed USB,
    * CAN1 (which shares USB's memory), PA11 or PA12
    * @throws hal::operation_not_supported - if the USB clock isn't 48 MHz
    */
-  explicit usb(settings const& p_settings);
+  usb();
 
   usb(usb const&) = delete;
   usb& operator=(usb const&) = delete;
@@ -134,13 +115,8 @@ private:
   void driver_reset() override;
   void driver_connect(bool p_should_connect) override;
   void driver_set_address(u8 p_address) override;
-  /**
-   * @throws hal::operation_not_permitted - if the bus is suspended and the host
-   * hasn't allowed the device to wake it
-   * @throws hal::timed_out - if the host doesn't take a packet within the write
-   * time limit
-   */
-  void driver_write(mem::scatter_span<byte const> p_data) override;
+  void driver_write(mem::scatter_span<byte const> p_data,
+                    time_duration p_time_limit) override;
   usize driver_read(mem::scatter_span<byte> p_buffer) override;
   void driver_on_bus_event(hal::usb::bus_event_callback& p_callback) override;
   void driver_clear_bus_event() noexcept override;
@@ -155,15 +131,18 @@ private:
   void configure_endpoint(u8 p_endpoint) noexcept;
   u8 claim_endpoint(u8 p_type, packet_size p_size);
   void release_endpoint(u8 p_endpoint) noexcept;
-  void write(u8 p_endpoint, mem::scatter_span<byte const> p_data);
-  void transmit(u8 p_endpoint);
+  void write(u8 p_endpoint,
+             mem::scatter_span<byte const> p_data,
+             time_duration p_time_limit);
+  /// Send the endpoint's packet. Return false if the host didn't take it in
+  /// time.
+  [[nodiscard]] bool transmit(u8 p_endpoint, time_duration p_time_limit);
   usize read(u8 p_endpoint, mem::scatter_span<byte> p_buffer);
 
   std::array<hal::notifier, endpoint_count> m_transmit_notifiers{};
   std::array<hal::usb::receive_callback* volatile, endpoint_count>
     m_receive_callbacks{};
   hal::usb::bus_event_callback* volatile m_bus_event_callback = nullptr;
-  std::chrono::milliseconds m_write_time_limit;
   /// Packet size of each claimed endpoint, 0 if the number is free. The
   /// buffer table in packet memory holds where each endpoint's packets are.
   std::array<u8, endpoint_count> m_packet_sizes{};
@@ -214,13 +193,8 @@ public:
     [[nodiscard]] hal::usb::endpoint_info driver_info() const override;
     void driver_stall(bool p_should_stall) override;
     void driver_reset() override;
-    /**
-     * @throws hal::operation_not_permitted - if the bus is suspended and the
-     * host hasn't allowed the device to wake it
-     * @throws hal::timed_out - if the host doesn't take a packet within the
-     * write time limit
-     */
-    void driver_write(mem::scatter_span<byte const> p_data) override;
+    void driver_write(mem::scatter_span<byte const> p_data,
+                      time_duration p_time_limit) override;
 
     endpoints* m_pair;
   };

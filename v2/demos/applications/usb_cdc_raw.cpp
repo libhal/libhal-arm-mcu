@@ -25,11 +25,15 @@ namespace {
 // two-step "fill then flush" contract documented on `hal::usb::in_endpoint::
 // write()`. This demo doesn't use libhal-usb, whose write_and_flush() does the
 // same.
+// The host asks for a control transfer's data right after the request, so a
+// control write only waits this long if the host stopped asking
+constexpr auto control_time_limit = std::chrono::milliseconds(50);
+
 template<typename Endpoint>
 void write_and_flush(Endpoint& p_endpoint, std::span<hal::byte const> p_data)
 {
-  p_endpoint.write({ p_data });
-  p_endpoint.write({});
+  p_endpoint.write({ p_data }, control_time_limit);
+  p_endpoint.write({}, control_time_limit);
 }
 
 void write_string_descriptor(hal::usb::control_endpoint& p_control_endpoint,
@@ -52,17 +56,20 @@ void write_string_descriptor(hal::usb::control_endpoint& p_control_endpoint,
   };
 
   auto const header_write_length = std::min(header.size(), p_length);
-  p_control_endpoint.write({ std::span(header).first(header_write_length) });
+  p_control_endpoint.write({ std::span(header).first(header_write_length) },
+                           control_time_limit);
   p_length -= header_write_length;
 
   auto const string_write_length = std::min(str_span.size(), p_length);
   if (string_write_length > 0) {
-    p_control_endpoint.write({ std::span<hal::byte const>(
-      reinterpret_cast<hal::byte const*>(str_span.data()),
-      string_write_length) });
+    p_control_endpoint.write(
+      { std::span<hal::byte const>(
+        reinterpret_cast<hal::byte const*>(str_span.data()),
+        string_write_length) },
+      control_time_limit);
   }
 
-  p_control_endpoint.write({});
+  p_control_endpoint.write({}, control_time_limit);
 }
 }  // namespace
 
@@ -269,7 +276,7 @@ void application()
 
     if (bm_request_type == 0x00 && b_request == 0x05) {
       // SET_ADDRESS
-      control_endpoint->write({});
+      control_endpoint->write({}, control_time_limit);
       control_endpoint->set_address(buffer[2]);
       hal::print<32>(*console, "ZLP+SET_ADDR[%d]\n", buffer[2]);
     } else if (bm_request_type == 0x00 && b_request == 0x09) {
@@ -277,7 +284,7 @@ void application()
       configuration = buffer[2];
       serial_data_ep_out->reset();
       status_ep_out->reset();
-      control_endpoint->write({});
+      control_endpoint->write({}, control_time_limit);
       hal::print<16>(*console, "SET_CONFIG[%u]\n", configuration);
     } else if (bm_request_type == 0x80) {  // Device-to-host
       if (b_request == 0x06) {             // GET_DESCRIPTOR
@@ -324,7 +331,7 @@ void application()
               std::copy_n(
                 host_rx.begin(), line_coding.size(), line_coding.begin());
             }
-            control_endpoint->write({});
+            control_endpoint->write({}, control_time_limit);
             hal::write(*console, "cdc_set_line_coding\n");
           }
           break;
@@ -332,13 +339,13 @@ void application()
           if (bm_request_type == 0x21) {
             bool const dtr = (w_value & 0x01) != 0;
             bool const rts = (w_value & 0x02) != 0;
-            control_endpoint->write({});
+            control_endpoint->write({}, control_time_limit);
             hal::print<32>(*console, "DTR = %d, RTS = %d\n", dtr, rts);
           }
           break;
         case cdc_send_break:
           if (bm_request_type == 0x21) {
-            control_endpoint->write({});
+            control_endpoint->write({}, control_time_limit);
             hal::write(*console, "SEND_BREAK\n");
           }
           break;
@@ -387,7 +394,7 @@ void application()
               status_ep_out->stall(false);
             }
           }
-          control_endpoint->write({});
+          control_endpoint->write({}, control_time_limit);
           break;
         default:
           break;

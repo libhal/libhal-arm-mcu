@@ -20,6 +20,7 @@ find_package(LibhalCMakeUtil REQUIRED)
 find_package(libhal REQUIRED)
 find_package(libhal-util REQUIRED)
 find_package(libhal-arm-mcu REQUIRED)
+find_package(libhal-usb REQUIRED)
 
 libhal_project_init()
 
@@ -56,8 +57,6 @@ target_link_libraries(startup_code PUBLIC
 target_compile_features(startup_code PUBLIC cxx_std_23)
 libhal_apply_compile_options(startup_code)
 
-# The other demos come back as their drivers are ported (see
-# ../CMakeLists.txt): usb_cdc_raw, usb.
 set(DEMOS
     adc
     blank
@@ -74,6 +73,8 @@ set(DEMOS
     timer
     timer_clock
     uart
+    usb
+    usb_cdc_raw
 )
 
 foreach(demo IN LISTS DEMOS)
@@ -98,3 +99,6 @@ foreach(demo IN LISTS DEMOS)
         libhal_create_disassembly_with_source_from(${demo})
     endif()
 endforeach()
+
+# The usb demo uses libhal-usb's enumerator. usb_cdc_raw enumerates by hand.
+target_link_libraries(usb PUBLIC libhal::usb)

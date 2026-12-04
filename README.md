@@ -40,6 +40,11 @@ separate. The v2 CI build treats Doxygen and Sphinx warnings as errors.
 
 For usage examples, see `v1/demos/` or `v2/demos/`.
 
+> [!WARNING]
+> The v2 STM32F1 USB driver (`hal::stm32f1::usb`) is ported from v1 but not yet
+> tested on hardware. It builds, and its demos build, but no host has
+> enumerated it yet.
+
 ## 🧰 Setup
 
 To get started with libhal, follow the

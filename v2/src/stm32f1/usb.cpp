@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+module;
+
+#include <cstddef>  // offsetof
+
 module hal.arm_mcu.stm32f1;
 
 import std;
@@ -24,29 +28,20 @@ import :constants;
 import :pin;
 import :power;
 import :clock;
+import :usb;
 
 namespace hal::stm32f1 {
 namespace {
-struct usb_endpoint_register_t
-{
-  u32 volatile epr;
-};
-
+/// Register map for the USB peripheral (RM0008 section 23.5)
 struct usb_reg_t
 {
-  /// Endpoint registers
-  std::array<usb_endpoint_register_t, usb::endpoint_count> ep;
-  /// Reserved
-  std::array<u32, usb::endpoint_count> reserved;
-  /// Control register
+  /// EP0R to EP7R
+  std::array<u32 volatile, usb::endpoint_count> epr;
+  std::array<u32, 8> reserved;
   u32 volatile cntr;
-  /// Interrupt status register
   u32 volatile istr;
-  /// Frame number register
   u32 volatile fnr;
-  /// Device address register
   u32 volatile daddr;
-  /// Buffer table address register
   u32 volatile btable;
 };
 
@@ -54,20 +49,7 @@ static_assert(offsetof(usb_reg_t, cntr) == 0x40);
 static_assert(offsetof(usb_reg_t, btable) == 0x50);
 
 // NOLINTNEXTLINE(performance-no-int-to-ptr)
-auto* usb_reg = reinterpret_cast<usb_reg_t*>(0x4000'5C00);
-
-usb_reg_t& reg()
-{
-  return *usb_reg;
-}
-
-enum class endpoint_type : u8
-{
-  bulk = 0b00,
-  control = 0b01,
-  iso = 0b10,
-  interrupt = 0b11,
-};
+auto* const usb_reg = reinterpret_cast<usb_reg_t*>(0x4000'5C00);
 
 /// Bit masks for the CNTR register
 struct control
@@ -75,62 +57,51 @@ struct control
   static constexpr auto force_reset = bit_mask::from<0>();
   static constexpr auto power_down = bit_mask::from<1>();
   static constexpr auto force_suspend = bit_mask::from<3>();
-  // NOTE: remote-wakeup RESUME signaling (asserting this bit for ~2ms when an
-  // IN endpoint write occurs while the host has suspended the bus with
-  // wakeup permission granted) isn't implemented yet, mirroring v1's own
-  // un-integrated `resume_if_suspended()`. `remote_wakeup_enable()`/
-  // `remote_wakeup_granted()` only track the permission state for now.
-  [[maybe_unused]] static constexpr auto resume_request = bit_mask::from<4>();
+  static constexpr auto resume_request = bit_mask::from<4>();
   static constexpr auto reset_interrupt = bit_mask::from<10>();
-  static constexpr auto suspend_mode_interrupt = bit_mask::from<11>();
+  static constexpr auto suspend_interrupt = bit_mask::from<11>();
   static constexpr auto wakeup_interrupt = bit_mask::from<12>();
-  static constexpr auto packet_memory_interrupt = bit_mask::from<14>();
-  static constexpr auto correct_transfer_interrupt = bit_mask::from<15>();
+  static constexpr auto transfer_interrupt = bit_mask::from<15>();
 };
 
 /// Bit masks for the ISTR register
 struct interrupt_status
 {
   static constexpr auto endpoint_id = bit_mask::from<0, 3>();
-  static constexpr auto direction = bit_mask::from<4>();
-  static constexpr auto reset_request = bit_mask::from<10>();
-  static constexpr auto suspend_mode_request = bit_mask::from<11>();
-  static constexpr auto wake_up = bit_mask::from<12>();
-  static constexpr auto error = bit_mask::from<13>();
-  static constexpr auto packet_memory_over_underrun = bit_mask::from<14>();
-  static constexpr auto correct_transfer = bit_mask::from<15>();
+  static constexpr auto reset = bit_mask::from<10>();
+  static constexpr auto suspend = bit_mask::from<11>();
+  static constexpr auto wakeup = bit_mask::from<12>();
+  static constexpr auto transfer = bit_mask::from<15>();
 };
 
-/// Bit masks for the DADDR register
-struct device_address
-{
-  static constexpr auto address = bit_mask::from<0, 6>();
-  static constexpr auto enable_function = bit_mask::from<7>();
-};
+/// Bit mask for the DADDR register's enable function bit, above the address
+constexpr auto enable_function = bit_mask::from<7>();
 
 /// Bit masks for the EPnR registers
-struct endpoint
+struct endpoint_register
 {
   static constexpr auto address = bit_mask::from<0, 3>();
-  static constexpr auto status_tx = bit_mask::from<4, 5>();
-  static constexpr auto correct_transfer_tx = bit_mask::from<7>();
+  static constexpr auto transmit_status = bit_mask::from<4, 5>();
+  static constexpr auto transmit_toggle = bit_mask::from<6>();
+  static constexpr auto transmit_complete = bit_mask::from<7>();
   static constexpr auto kind = bit_mask::from<8>();
   static constexpr auto type = bit_mask::from<9, 10>();
-  static constexpr auto setup_complete = bit_mask::from<11>();
-  static constexpr auto status_rx = bit_mask::from<12, 13>();
-  static constexpr auto correct_transfer_rx = bit_mask::from<15>();
+  static constexpr auto setup = bit_mask::from<11>();
+  static constexpr auto receive_status = bit_mask::from<12, 13>();
+  static constexpr auto receive_toggle = bit_mask::from<14>();
+  static constexpr auto receive_complete = bit_mask::from<15>();
 };
 
-/// Bit masks for the BDT's reception count word
-struct block_table
+/// EPnR EP_TYPE values
+enum class endpoint_type : u8
 {
-  static constexpr auto block_size = bit_mask::from<15>();
-  static constexpr auto number_of_blocks = bit_mask::from<10, 14>();
-  static constexpr auto count = bit_mask::from<0, 9>();
+  bulk = 0b00,
+  control = 0b01,
+  interrupt = 0b11,
 };
 
-/// Same STAT encoding for both STAT_TX and STAT_RX
-enum class stat : u8
+/// EPnR STAT_TX and STAT_RX values
+enum class endpoint_status : u8
 {
   disabled = 0b00,
   stall = 0b01,
@@ -138,790 +109,678 @@ enum class stat : u8
   valid = 0b11,
 };
 
-// Memory internal to USB used for sending/receiving packets to/from the HOST
-constexpr usize packet_buffer_sram_size = 512;
-constexpr usize buffer_descriptor_table_start = 0;
-// RM0008 p.650: reception byte count address for endpoint N is
-// `[USB_BTABLE] + n*16 + 12`, the furthest the BTABLE could ever reach.
-constexpr usize buffer_descriptor_table_end = (usb::endpoint_count * 16) + 12;
-
-// TODO(#157): make this no longer fixed
-constexpr u16 fixed_endpoint_size = 16;
-constexpr auto block_number = fixed_endpoint_size / 2U;
-constexpr auto rx_endpoint_count_mask =
-  hal::bit_value(0U)
-    .clear<block_table::block_size>()
-    .insert<block_table::number_of_blocks>(block_number)
-    .to<u16>();
-
-std::span<u8> usb_packet_buffer_sram()
+/// One endpoint's entry in the buffer table. The CPU sees each 16-bit word of
+/// packet memory in the low half of a 32-bit word.
+struct buffer_descriptor
 {
-  // NOLINTNEXTLINE(performance-no-int-to-ptr)
-  return { reinterpret_cast<u8*>(0x4000'6000), packet_buffer_sram_size };
-}
-
-std::span<u32> usb_packet_buffer_sram_u32()
-{
-  // NOTE: dividing by sizeof(u16) is not a mistake. The memory is u16
-  // addressable by the USB peripheral but u32 accessible/aligned for the
-  // processor: each u16 has padding of an additional u16 that goes nowhere.
-  // The number of u16 blocks in this region equals the number of u32 blocks.
-  // NOLINTNEXTLINE(performance-no-int-to-ptr)
-  return { reinterpret_cast<u32*>(0x4000'6000),
-           packet_buffer_sram_size / sizeof(u16) };
-}
-
-constexpr u16 tx_endpoint_memory_address(usize p_endpoint)
-{
-  auto const offset = (p_endpoint * 2) * fixed_endpoint_size;
-  return static_cast<u16>(buffer_descriptor_table_end + offset);
-}
-
-constexpr u16 rx_endpoint_memory_address(usize p_endpoint)
-{
-  auto const offset = ((p_endpoint * 2) + 1) * fixed_endpoint_size;
-  return static_cast<u16>(buffer_descriptor_table_end + offset);
-}
-
-struct buffer_descriptor_block
-{
-  u32 tx_address;
-  u32 tx_count;
-  u32 rx_address;
-  u32 rx_count;
-
-  void setup_ctrl_descriptor()
-  {
-    tx_address = tx_endpoint_memory_address(0);
-    tx_count = 0;
-    rx_address = rx_endpoint_memory_address(0);
-    rx_count = rx_endpoint_count_mask;
-  }
-
-  void setup_in_endpoint_for(u8 p_endpoint)
-  {
-    tx_address = tx_endpoint_memory_address(p_endpoint);
-    tx_count = 0;
-  }
-
-  void setup_out_endpoint_for(u8 p_endpoint)
-  {
-    rx_address = rx_endpoint_memory_address(p_endpoint);
-    rx_count = rx_endpoint_count_mask;
-  }
-
-  [[nodiscard]] usize bytes_received() const
-  {
-    return bit_extract<block_table::count>(rx_count);
-  }
-
-  std::span<u32> rx_span()
-  {
-    auto const offset = rx_address / sizeof(u16);
-    auto const size = bytes_received() / 2;
-    return usb_packet_buffer_sram_u32().subspan(offset, size);
-  }
-
-  std::span<u32> tx_span()
-  {
-    auto const offset = tx_address / sizeof(u16);
-    return usb_packet_buffer_sram_u32().subspan(offset,
-                                                fixed_endpoint_size / 2);
-  }
+  u32 volatile transmit_address;
+  u32 volatile transmit_count;
+  u32 volatile receive_address;
+  u32 volatile receive_count;
 };
 
-buffer_descriptor_block& endpoint_descriptor_block(usize p_endpoint)
+constexpr std::uintptr_t packet_memory_address = 0x4000'6000;
+/// Packet memory size as USB sees it, in bytes
+constexpr u16 packet_memory_size = 512;
+/// The buffer table sits at the start of packet memory
+constexpr u16 buffer_table_size = usb::endpoint_count * 8;
+constexpr u8 control_packet_size = 64;
+/// Where pair packets start: after the table and the control endpoint's two
+/// packets
+constexpr u16 first_pair_address =
+  buffer_table_size + (2 * control_packet_size);
+/// The COUNTn_RX bits that hold how many bytes arrived
+constexpr u32 received_count_mask = 0x3FF;
+
+buffer_descriptor& descriptor(u8 p_endpoint)
 {
-  auto* buffer = usb_packet_buffer_sram().data();
-  buffer += p_endpoint * sizeof(buffer_descriptor_block);
-  return *std::bit_cast<buffer_descriptor_block*>(buffer);
+  // NOLINTNEXTLINE(performance-no-int-to-ptr)
+  return reinterpret_cast<buffer_descriptor*>(
+    packet_memory_address)[p_endpoint];
 }
 
-constexpr auto endpoint_invariant_mask = hal::bit_value(0U)
-                                           .insert<endpoint::address>(0xFUL)
-                                           .set<endpoint::correct_transfer_tx>()
-                                           .set<endpoint::kind>()
-                                           .insert<endpoint::type>(0xFUL)
-                                           .set<endpoint::correct_transfer_rx>()
-                                           .to<u32>();
-
-template<bit_mask mask>
-void set_endpoint_register_toggle(usize p_endpoint, stat p_value)
+/// Word `p_address / 2` of packet memory holds bytes `p_address` and
+/// `p_address + 1`
+u32 volatile* packet_memory(u32 p_address)
 {
-  auto& endpoint_register = reg().ep[p_endpoint].epr;
-  auto const reg_value = endpoint_register;
-  auto const masked_endpoint_reg = reg_value & endpoint_invariant_mask;
-  auto const desired_stat = value(p_value);
-  auto const current_stat = bit_extract<mask>(reg_value);
-  auto const toggle_mask = current_stat ^ desired_stat;
-  endpoint_register = bit_value(masked_endpoint_reg)
-                        .template insert<mask>(toggle_mask)
-                        .template to<u32>();
+  // NOLINTNEXTLINE(performance-no-int-to-ptr)
+  return reinterpret_cast<u32 volatile*>(packet_memory_address) +
+         (p_address / 2U);
 }
 
-void set_rx_stat(usize p_endpoint, stat p_stat)
+/**
+ * The COUNTn_RX value that sets an endpoint's receive buffer size (RM0008
+ * section 23.5.3). Up to 62 bytes, it counts 2-byte blocks. Above that, it
+ * counts 32-byte blocks, less one.
+ */
+constexpr u32 receive_size_field(u32 p_size)
 {
-  set_endpoint_register_toggle<endpoint::status_rx>(p_endpoint, p_stat);
-}
-
-void set_tx_stat(usize p_endpoint, stat p_stat)
-{
-  set_endpoint_register_toggle<endpoint::status_tx>(p_endpoint, p_stat);
-}
-
-void set_endpoint_address_and_type(usize p_endpoint, endpoint_type p_type)
-{
-  auto& endpoint_register = reg().ep[p_endpoint].epr;
-  auto const masked_endpoint_reg = endpoint_register & endpoint_invariant_mask;
-  endpoint_register = bit_value(masked_endpoint_reg)
-                        .insert<endpoint::address>(p_endpoint)
-                        .insert<endpoint::kind>(0U)
-                        .insert<endpoint::type>(value(p_type))
-                        .to<u32>();
-}
-
-template<bit_mask mask>
-void clear_correct_transfer_for(u8 p_endpoint)
-{
-  auto& endpoint_reg = reg().ep[p_endpoint].epr;
-  auto const masked_value = endpoint_reg & endpoint_invariant_mask;
-  endpoint_reg =
-    bit_value(masked_value).template clear<mask>().template to<u32>();
-}
-
-[[nodiscard]] bool endpoint_stalled_tx(u8 p_endpoint)
-{
-  return bit_extract<endpoint::status_tx>(reg().ep[p_endpoint].epr) <= 0b01;
-}
-
-[[nodiscard]] bool endpoint_stalled_rx(u8 p_endpoint)
-{
-  return bit_extract<endpoint::status_rx>(reg().ep[p_endpoint].epr) <= 0b01;
-}
-
-void handle_bus_reset()
-{
-  reg().istr = 0;
-  reg().daddr = 0;  // disable USB function
-
-  std::ranges::fill(usb_packet_buffer_sram(), 0);
-
-  reg().btable = buffer_descriptor_table_start;
-
-  endpoint_descriptor_block(0).setup_ctrl_descriptor();
-  set_endpoint_address_and_type(0, endpoint_type::control);
-  set_rx_stat(0, stat::nak);
-  set_tx_stat(0, stat::nak);
-
-  // Reset endpoints 1..N to disabled
-  for (usize i = 1; i < reg().ep.size(); i++) {
-    reg().ep[i].epr = static_cast<u32>(i);
-    set_rx_stat(i, stat::disabled);
-    set_tx_stat(i, stat::disabled);
+  if (p_size > 62) {
+    return (1U << 15U) | (((p_size / 32U) - 1U) << 10U);
   }
-
-  bit_modify(reg().cntr)
-    .set(control::reset_interrupt)
-    .set(control::correct_transfer_interrupt)
-    .set(control::wakeup_interrupt)
-    .set(control::suspend_mode_interrupt)
-    .set(control::packet_memory_interrupt);
-
-  bit_modify(reg().daddr).set(device_address::enable_function);
+  return (p_size / 2U) << 10U;
 }
 
-usize read_endpoint_bytes(u8 p_endpoint,
-                          std::span<byte> p_buffer,
-                          u16& p_bytes_read)
+static_assert(receive_size_field(8) == 0x1000);
+static_assert(receive_size_field(16) == 0x2000);
+static_assert(receive_size_field(32) == 0x4000);
+static_assert(receive_size_field(64) == 0x8400);
+
+/// EPnR bits a write must give their current value: address, kind and type
+constexpr u32 endpoint_kept_bits = endpoint_register::address.value<u32>() |
+                                   endpoint_register::kind.value<u32>() |
+                                   endpoint_register::type.value<u32>();
+/// EPnR transfer complete flags. They clear on a 0 and ignore a 1.
+constexpr u32 endpoint_flags =
+  endpoint_register::transmit_complete.value<u32>() |
+  endpoint_register::receive_complete.value<u32>();
+
+/**
+ * Flip the status and data toggle bits of `p_epr` set in `p_toggle`
+ *
+ * Those bits flip on a 1 and ignore a 0. Both transfer complete flags are
+ * written as 1, so a transfer that completes meanwhile isn't lost.
+ */
+void write_endpoint(u32 volatile& p_epr, u32 p_toggle) noexcept
 {
-  auto const endpoint_stat = static_cast<stat>(
-    bit_extract<endpoint::status_rx>(reg().ep[p_endpoint].epr));
+  p_epr = (p_epr & endpoint_kept_bits) | endpoint_flags | p_toggle;
+}
 
-  // NAK means a packet has arrived in USB SRAM and hasn't been fully
-  // consumed yet; the endpoint automatically returns to VALID once all of it
-  // has been read.
-  if (endpoint_stat != stat::nak) {
-    return 0;
+/// Clear one EPnR transfer complete flag, leaving the other one and the
+/// toggle bits as they are
+template<bit_mask Flag>
+void clear_flag(u8 p_endpoint) noexcept
+{
+  auto& epr = usb_reg->epr[p_endpoint];
+  epr = (epr & endpoint_kept_bits) | (endpoint_flags & ~Flag.value<u32>());
+}
+
+/// The bits to flip to move the `Field` status of `p_epr` to `p_status`
+template<bit_mask Field>
+u32 status_toggle(u32 p_epr, endpoint_status p_status) noexcept
+{
+  auto const current = bit_extract<Field>(p_epr);
+  return bit_value(0U).insert<Field>(current ^ value(p_status)).get();
+}
+
+template<bit_mask Field>
+void set_status(u8 p_endpoint, endpoint_status p_status) noexcept
+{
+  write_endpoint(usb_reg->epr[p_endpoint],
+                 status_toggle<Field>(usb_reg->epr[p_endpoint], p_status));
+}
+
+template<bit_mask Field>
+[[nodiscard]] bool has_status(u8 p_endpoint, endpoint_status p_status) noexcept
+{
+  return bit_extract<Field>(usb_reg->epr[p_endpoint]) == value(p_status);
+}
+
+/// Reset the IN half: data toggle 0, NAK, no packet waiting
+void reset_transmit(u8 p_endpoint) noexcept
+{
+  using reg = endpoint_register;
+  auto const epr = usb_reg->epr[p_endpoint];
+  write_endpoint(
+    usb_reg->epr[p_endpoint],
+    (epr & reg::transmit_toggle.value<u32>()) |
+      status_toggle<reg::transmit_status>(epr, endpoint_status::nak));
+  descriptor(p_endpoint).transmit_count = 0;
+}
+
+/// Reset the OUT half: data toggle 0, ready to receive
+void reset_receive(u8 p_endpoint) noexcept
+{
+  using reg = endpoint_register;
+  auto const epr = usb_reg->epr[p_endpoint];
+  write_endpoint(
+    usb_reg->epr[p_endpoint],
+    (epr & reg::receive_toggle.value<u32>()) |
+      status_toggle<reg::receive_status>(epr, endpoint_status::valid));
+}
+
+constinit usb* s_usb = nullptr;
+
+void notify_bus_event(hal::usb::bus_event_callback* p_callback,
+                      hal::usb::bus_event p_event) noexcept
+{
+  if (p_callback != nullptr) {
+    p_callback->callback(p_event);
   }
-
-  auto& descriptor = endpoint_descriptor_block(p_endpoint);
-  auto const bytes_remaining = descriptor.bytes_received() - p_bytes_read;
-  auto const bytes_to_copy = std::min(bytes_remaining, p_buffer.size());
-  auto const rx_span = descriptor.rx_span();
-
-  for (usize idx = 0; idx < bytes_to_copy; idx++) {
-    auto const offset_index = p_bytes_read + idx;
-    auto const word = rx_span[offset_index / 2U];
-    auto const shift = (offset_index & 1U) ? 8U : 0U;
-    p_buffer[idx] = static_cast<byte>((word >> shift) & 0xFF);
-  }
-
-  p_bytes_read = static_cast<u16>(p_bytes_read + bytes_to_copy);
-
-  if (p_bytes_read == descriptor.bytes_received()) {
-    p_bytes_read = 0;
-    set_rx_stat(p_endpoint, stat::valid);
-  }
-
-  return bytes_to_copy;
 }
 }  // namespace
 
-/// Implementation state shared by every resource acquired from a `usb`
-/// manager. The pimpl pointer doubles as the "USB is in use" singleton guard
-/// for the ISR, matching the pattern used by `can::impl`.
-struct usb::impl
+usb::usb()
+  : usb(settings{})
 {
-  // Each mutex doubles as the "someone is waiting on this endpoint" signal:
-  // `lock()` is granted immediately when the endpoint is idle, the guard is
-  // held across the `co_await block_by_signal()` suspension, and the ISR
-  // releases it via `unblock_and_release()` once the hardware transfer
-  // completes. A second caller waiting on the same endpoint queues behind
-  // the first via the mutex instead of overwriting a raw waiter pointer, and
-  // if the awaiting coroutine is instead cancelled, the guard's destructor
-  // (run by the language as part of destroying the suspended coroutine
-  // frame) releases the mutex on its own.
-  std::array<async::mutex, usb::endpoint_count> tx_mutex{};
-  std::array<async::mutex, usb::endpoint_count> rx_mutex{};
-  std::optional<hal::usb::bus_event> pending_bus_event{};
-  bool setup_packet_pending = false;
-  bool wake_enable = false;
-  // Starts at 1: endpoint 0 is always reserved for the control endpoint.
-  u8 endpoints_allocated = 1;
-};
-
-namespace {
-// USB is a singleton peripheral (one register bank, shared packet memory),
-// so its interrupt handlers reach the active manager through a plain static
-// pointer, matching `can::impl`'s `s_active_can`.
-usb::impl* s_active_usb = nullptr;
-
-void usb_interrupt_handler() noexcept
-{
-  auto* state = s_active_usb;
-  if (state == nullptr) {
-    return;
-  }
-
-  auto& interrupt_reg = reg().istr;
-  auto const interrupt_value = interrupt_reg;
-  auto const endpoint_id = static_cast<u8>(
-    bit_extract<interrupt_status::endpoint_id>(interrupt_value));
-  auto const direction =
-    bit_extract<interrupt_status::direction>(interrupt_value);
-  bool const transfer_completed =
-    bit_extract<interrupt_status::correct_transfer>(interrupt_value);
-
-  if (endpoint_id == 0) {
-    state->setup_packet_pending =
-      bit_extract<endpoint::setup_complete>(reg().ep[0].epr);
-  }
-
-  if (transfer_completed) {
-    if (direction == 0) {
-      // TX (IN) transfer complete
-      clear_correct_transfer_for<endpoint::correct_transfer_tx>(endpoint_id);
-      state->tx_mutex[endpoint_id].unblock_and_release();
-    } else {
-      // RX (OUT/SETUP) transfer complete
-      clear_correct_transfer_for<endpoint::correct_transfer_rx>(endpoint_id);
-      if (endpoint_id == 0) {
-        state->pending_bus_event = state->setup_packet_pending
-                                     ? hal::usb::bus_event::setup_packet
-                                     : hal::usb::bus_event::data_packet;
-      }
-      state->rx_mutex[endpoint_id].unblock_and_release();
-    }
-  }
-
-  if (bit_extract<interrupt_status::reset_request>(interrupt_value)) {
-    handle_bus_reset();
-    state->pending_bus_event = hal::usb::bus_event::reset;
-    state->rx_mutex[0].unblock_and_release();
-  }
-
-  if (bit_extract<interrupt_status::suspend_mode_request>(interrupt_value)) {
-    bit_modify(reg().cntr).set<control::force_suspend>();
-    state->pending_bus_event = hal::usb::bus_event::suspend;
-    state->rx_mutex[0].unblock_and_release();
-    interrupt_reg = ~(1U << interrupt_status::suspend_mode_request.position);
-  }
-
-  if (bit_extract<interrupt_status::wake_up>(interrupt_value)) {
-    bit_modify(reg().cntr).clear<control::force_suspend>();
-    state->pending_bus_event = hal::usb::bus_event::resume;
-    state->rx_mutex[0].unblock_and_release();
-    interrupt_reg = ~(1U << interrupt_status::wake_up.position);
-  }
-
-  if (bit_extract<interrupt_status::packet_memory_over_underrun>(
-        interrupt_value)) {
-    interrupt_reg =
-      ~(1U << interrupt_status::packet_memory_over_underrun.position);
-  }
-
-  // TODO(#202 upstream): do something with the USB error-detected interrupt
-  if (bit_extract<interrupt_status::error>(interrupt_value)) {
-    interrupt_reg = ~(1U << interrupt_status::error.position);
-  }
 }
 
-extern "C" void usb_lp_can1_rx0_isr()
-{
-  usb_interrupt_handler();
-}
-
-extern "C" void usb_hp_can1_tx_isr()
-{
-  usb_interrupt_handler();
-}
-
-class control_endpoint final : public hal::usb::control_endpoint
-{
-public:
-  explicit control_endpoint(hal::ptr<usb> p_manager)
-    : m_manager(p_manager)
-  {
-    set_rx_stat(0, stat::valid);
-    endpoint_descriptor_block(0).tx_count = 0;
-  }
-
-  control_endpoint(control_endpoint const&) = delete;
-  control_endpoint& operator=(control_endpoint const&) = delete;
-  control_endpoint(control_endpoint&&) = delete;
-  control_endpoint& operator=(control_endpoint&&) = delete;
-  ~control_endpoint() = default;
-
-private:
-  [[nodiscard]] hal::usb::endpoint_info driver_info() const override
-  {
-    return {
-      .size = fixed_endpoint_size,
-      .number = 0,
-      .stalled = false,
-    };
-  }
-
-  async::future<void> driver_stall(async::context&,
-                                   bool p_should_stall) override
-  {
-    if (p_should_stall) {
-      set_rx_stat(0, stat::stall);
-      set_tx_stat(0, stat::stall);
-    } else {
-      set_rx_stat(0, stat::valid);
-      set_tx_stat(0, stat::nak);
-    }
-    return {};
-  }
-
-  async::future<void> driver_reset(async::context&) override
-  {
-    set_rx_stat(0, stat::valid);
-    endpoint_descriptor_block(0).tx_count = 0;
-    return {};
-  }
-
-  async::future<void> driver_connect(async::context&,
-                                     bool p_should_connect) override
-  {
-    bit_modify(reg().daddr)
-      .insert<device_address::enable_function>(p_should_connect);
-    return {};
-  }
-
-  async::future<void> driver_set_address(async::context&, u8 p_address) override
-  {
-    bit_modify(reg().daddr)
-      .set(device_address::enable_function)
-      .insert<device_address::address>(p_address);
-    return {};
-  }
-
-  async::future<void> driver_write(
-    async::context& p_context,
-    mem::scatter_span<byte const> p_data) override
-  {
-    set_rx_stat(0, stat::stall);
-    set_tx_stat(0, stat::nak);
-    return m_manager->write(p_context, 0, p_data);
-  }
-
-  async::future<usize> driver_read(async::context&,
-                                   mem::scatter_span<byte> p_data_list) override
-  {
-    usize total = 0;
-    for (auto const& data : p_data_list) {
-      auto const copied = read_endpoint_bytes(0, data, m_bytes_read);
-      if (copied == 0) {
-        if (m_bytes_read == 8 && m_manager->setup_packet_pending()) {
-          m_manager->clear_setup_packet_flag();
-        }
-        break;
-      }
-      total += copied;
-    }
-    return total;
-  }
-
-  async::future<hal::usb::bus_event> driver_on_bus_event(
-    async::context& p_context) override
-  {
-    return m_manager->wait_for_bus_event(p_context);
-  }
-
-  async::future<void> driver_remote_wakeup_enable(async::context&,
-                                                  bool p_enabled) override
-  {
-    m_manager->remote_wakeup_enable(p_enabled);
-    return {};
-  }
-
-  async::future<bool> driver_remote_wakeup_granted(async::context&) override
-  {
-    return m_manager->remote_wakeup_granted();
-  }
-
-  async::future<void> driver_acknowledge_sleep(async::context&, bool) override
-  {
-    return {};
-  }
-
-  hal::usb::lpm_support driver_supports_lpm() override
-  {
-    return hal::usb::lpm_support().remote_wakeup_supported(true);
-  }
-
-  hal::ptr<usb> m_manager;
-  u16 m_bytes_read = 0;
-};
-
-template<hal::usb::in_endpoint_type Interface>
-class in_endpoint final : public Interface
-{
-public:
-  in_endpoint(hal::ptr<usb> p_manager, u8 p_endpoint_number)
-    : m_manager(p_manager)
-    , m_endpoint_number(p_endpoint_number)
-  {
-    configure();
-  }
-
-  in_endpoint(in_endpoint const&) = delete;
-  in_endpoint& operator=(in_endpoint const&) = delete;
-  in_endpoint(in_endpoint&&) = delete;
-  in_endpoint& operator=(in_endpoint&&) = delete;
-  ~in_endpoint() = default;
-
-private:
-  static constexpr endpoint_type physical_type =
-    std::is_base_of_v<hal::usb::interrupt_in_endpoint, Interface>
-      ? endpoint_type::interrupt
-      : endpoint_type::bulk;
-
-  void configure()
-  {
-    endpoint_descriptor_block(m_endpoint_number)
-      .setup_in_endpoint_for(m_endpoint_number);
-    set_endpoint_address_and_type(m_endpoint_number, physical_type);
-    set_rx_stat(m_endpoint_number, stat::nak);
-  }
-
-  async::future<void> driver_write(
-    async::context& p_context,
-    mem::scatter_span<byte const> p_data) override
-  {
-    return m_manager->write(p_context, m_endpoint_number, p_data);
-  }
-
-  [[nodiscard]] hal::usb::endpoint_info driver_info() const override
-  {
-    return {
-      .size = fixed_endpoint_size,
-      .number = static_cast<u8>(m_endpoint_number | (1U << 7U)),
-      .stalled = endpoint_stalled_tx(m_endpoint_number),
-    };
-  }
-
-  async::future<void> driver_stall(async::context&,
-                                   bool p_should_stall) override
-  {
-    set_tx_stat(m_endpoint_number, p_should_stall ? stat::stall : stat::nak);
-    return {};
-  }
-
-  async::future<void> driver_reset(async::context&) override
-  {
-    configure();
-    return {};
-  }
-
-  hal::ptr<usb> m_manager;
-  u8 m_endpoint_number;
-};
-
-template<hal::usb::out_endpoint_type Interface>
-class out_endpoint final : public Interface
-{
-public:
-  out_endpoint(hal::ptr<usb> p_manager, u8 p_endpoint_number)
-    : m_manager(p_manager)
-    , m_endpoint_number(p_endpoint_number)
-  {
-    configure();
-  }
-
-  out_endpoint(out_endpoint const&) = delete;
-  out_endpoint& operator=(out_endpoint const&) = delete;
-  out_endpoint(out_endpoint&&) = delete;
-  out_endpoint& operator=(out_endpoint&&) = delete;
-  ~out_endpoint() = default;
-
-private:
-  static constexpr endpoint_type physical_type =
-    std::is_base_of_v<hal::usb::interrupt_out_endpoint, Interface>
-      ? endpoint_type::interrupt
-      : endpoint_type::bulk;
-
-  void configure()
-  {
-    endpoint_descriptor_block(m_endpoint_number)
-      .setup_out_endpoint_for(m_endpoint_number);
-    set_endpoint_address_and_type(m_endpoint_number, physical_type);
-    set_rx_stat(m_endpoint_number, stat::valid);
-  }
-
-  async::future<void> driver_on_receive(async::context& p_context) override
-  {
-    return m_manager->wait_for_receive(p_context, m_endpoint_number);
-  }
-
-  [[nodiscard]] hal::usb::endpoint_info driver_info() const override
-  {
-    return {
-      .size = fixed_endpoint_size,
-      .number = m_endpoint_number,
-      .stalled = endpoint_stalled_rx(m_endpoint_number),
-    };
-  }
-
-  async::future<void> driver_stall(async::context&,
-                                   bool p_should_stall) override
-  {
-    set_rx_stat(m_endpoint_number, p_should_stall ? stat::stall : stat::valid);
-    return {};
-  }
-
-  async::future<usize> driver_read(async::context&,
-                                   mem::scatter_span<byte> p_data_list) override
-  {
-    usize total = 0;
-    for (auto const& data : p_data_list) {
-      auto const copied =
-        read_endpoint_bytes(m_endpoint_number, data, m_bytes_read);
-      if (copied == 0) {
-        break;
-      }
-      total += copied;
-    }
-    return total;
-  }
-
-  async::future<void> driver_reset(async::context&) override
-  {
-    configure();
-    return {};
-  }
-
-  hal::ptr<usb> m_manager;
-  u16 m_bytes_read = 0;
-  u8 m_endpoint_number;
-};
-}  // namespace
-
-hal::future_ptr<usb> usb::create(async::context& p_context,
-                                 hal::allocator p_allocator)
+usb::usb(settings const& p_settings)
+  : m_write_time_limit(p_settings.write_time_limit)
 {
   using namespace std::chrono_literals;
   using namespace mp_units::si::unit_symbols;
 
-  // USB and CAN1 physically share the same packet/message memory on the
-  // STM32F1, so only one may be powered on at a time.
-  if (is_on(peripheral::usb) or is_on(peripheral::can1)) {
-    throw hal::device_or_resource_busy(nullptr);
-  }
-
   if (frequency(peripheral::usb) != 48 * MHz) {
-    throw hal::operation_not_supported(nullptr);
+    throw hal::operation_not_supported(this);
   }
+  // Claim everything or nothing: check first, so a claim that succeeds is
+  // never left behind by one that throws.
+  if (is_claimed(peripheral::usb) or is_claimed(peripheral::can1) or
+      is_pin_claimed(pa11) or is_pin_claimed(pa12)) {
+    throw hal::device_or_resource_busy(this);
+  }
+  claim(peripheral::usb);
+  claim(peripheral::can1);
+  claim_pin(pa11);
+  claim_pin(pa12);
 
-  // Must be done prior to lifting the power-down bit.
-  configure_pin({ .port = 'A', .pin = 11 }, push_pull_alternative_output);
-  configure_pin({ .port = 'A', .pin = 12 }, push_pull_alternative_output);
-
+  configure_pin(pa11, push_pull_alternative_output);
+  configure_pin(pa12, push_pull_alternative_output);
   power_on(peripheral::usb);
+  // Start from the reset state, whatever ran before (e.g. a bootloader) left.
+  reset_peripheral(peripheral::usb);
 
-  std::ranges::fill(usb_packet_buffer_sram(), 0);
+  // RM0008 section 23.4.2: leave power down, wait for the analog part to start
+  // (tSTARTUP, 1 us), then leave reset.
+  usb_reg->cntr = control::force_reset.value<u32>();
+  hal::sleep_for(1ms);
+  usb_reg->cntr = 0;
+  usb_reg->istr = 0;
 
-  co_await 1ms;
-
-  // Perform reset
-  bit_modify(reg().cntr).set(control::power_down).set(control::force_reset);
-  co_await 1ms;
-
-  // The USB peripheral sets this bit on system reset; clear it to allow the
-  // device to power on. RM0008 requires a short settle time before
-  // proceeding.
-  bit_modify(reg().cntr).clear(control::power_down);
-  co_await 1ms;
-
-  // Clears everything including force_reset, enabling the USB device.
-  reg().cntr = 0;
-
+  usb_reg->btable = 0;
+  descriptor(0).transmit_address = buffer_table_size;
+  descriptor(0).receive_address = buffer_table_size + control_packet_size;
+  m_types[0] = value(endpoint_type::control);
+  m_packet_sizes[0] = control_packet_size;
   handle_bus_reset();
 
-  auto manager = hal::allocate<usb>(p_allocator, private_key{}, p_allocator);
-
-  s_active_usb = &manager->inner();
-
-  hal::cortex_m::initialize_interrupts<irq::max>();
-  // Only low priority is serviced; high priority is for isochronous
-  // endpoints, which this driver does not yet support.
-  hal::cortex_m::enable_interrupt(irq::usb_lp_can1_rx0, usb_lp_can1_rx0_isr);
-  hal::cortex_m::enable_interrupt(irq::usb_hp_can1_tx, usb_hp_can1_tx_isr);
-
-  co_return manager;
-}
-
-usb::usb(private_key, hal::allocator p_allocator)
-  : pimpl(p_allocator, impl{})
-{
+  s_usb = this;
+  cortex_m::enable_interrupt(irq::usb_lp_can1_rx0, &interrupt_handler);
+  // The high priority interrupt is only for isochronous and double-buffered
+  // bulk endpoints, which this driver doesn't use.
+  usb_reg->cntr = bit_value(0U)
+                    .set<control::transfer_interrupt>()
+                    .set<control::reset_interrupt>()
+                    .set<control::suspend_interrupt>()
+                    .set<control::wakeup_interrupt>()
+                    .get();
 }
 
 usb::~usb()
 {
-  configure_pin({ .port = 'A', .pin = 11 }, input_pull_up);
-  configure_pin({ .port = 'A', .pin = 12 }, input_pull_up);
-  hal::cortex_m::disable_interrupt(irq::usb_lp_can1_rx0);
-  hal::cortex_m::disable_interrupt(irq::usb_hp_can1_tx);
-  s_active_usb = nullptr;
+  usb_reg->cntr =
+    bit_value(0U).set<control::force_reset>().set<control::power_down>().get();
+  cortex_m::disable_interrupt(irq::usb_lp_can1_rx0);
+  s_usb = nullptr;
   power_off(peripheral::usb);
+
+  reset_pin(pa11);
+  reset_pin(pa12);
+  release_pin(pa11);
+  release_pin(pa12);
+  release(peripheral::can1);
+  release(peripheral::usb);
 }
 
-async::future<void> usb::write(async::context& p_context,
-                               u8 p_endpoint,
-                               mem::scatter_span<byte const> p_data)
+void usb::interrupt_handler()
 {
-  auto& descriptor = endpoint_descriptor_block(p_endpoint);
-  auto const tx_span = descriptor.tx_span();
+  using reg = endpoint_register;
+  auto& self = *s_usb;
+  auto const status = usb_reg->istr;
 
-  for (auto const& chunk : p_data) {
-    auto remaining = chunk;
-    while (not remaining.empty()) {
-      if (descriptor.tx_count >= fixed_endpoint_size) {
-        auto guard = co_await inner().tx_mutex[p_endpoint].lock(p_context);
-        set_tx_stat(p_endpoint, stat::valid);
-        co_await p_context.block_by_signal();
-        descriptor.tx_count = 0;
-      }
+  // Each status flag clears on a 0 and ignores a 1
+  if (bit_is_set<interrupt_status::reset>(status)) {
+    usb_reg->istr = ~interrupt_status::reset.value<u32>();
+    self.handle_bus_reset();
+    notify_bus_event(self.m_bus_event_callback, hal::usb::bus_event::reset);
+  }
 
-      if (descriptor.tx_count & 0b1) {
-        bit_modify(tx_span[descriptor.tx_count / 2U])
-          .insert<byte_m<1>>(remaining[0]);
-      } else {
-        bit_modify(tx_span[descriptor.tx_count / 2U])
-          .insert<byte_m<0>>(remaining[0]);
+  if (bit_is_set<interrupt_status::suspend>(status)) {
+    bit_modify(usb_reg->cntr).set<control::force_suspend>();
+    usb_reg->istr = ~interrupt_status::suspend.value<u32>();
+    notify_bus_event(self.m_bus_event_callback, hal::usb::bus_event::suspend);
+  }
+
+  if (bit_is_set<interrupt_status::wakeup>(status)) {
+    bit_modify(usb_reg->cntr).clear<control::force_suspend>();
+    usb_reg->istr = ~interrupt_status::wakeup.value<u32>();
+    notify_bus_event(self.m_bus_event_callback, hal::usb::bus_event::resume);
+  }
+
+  // ISTR's transfer flag stays set while any endpoint has a completed
+  // transfer, and its ID field names one of them.
+  while (bit_is_set<interrupt_status::transfer>(usb_reg->istr)) {
+    auto const endpoint = static_cast<u8>(
+      bit_extract<interrupt_status::endpoint_id>(usb_reg->istr));
+    auto const epr = usb_reg->epr[endpoint];
+
+    if (bit_is_set<reg::transmit_complete>(epr)) {
+      clear_flag<reg::transmit_complete>(endpoint);
+      self.m_transmit_notifiers[endpoint].notify();
+    }
+
+    if (bit_is_set<reg::receive_complete>(epr)) {
+      clear_flag<reg::receive_complete>(endpoint);
+      if (endpoint == 0) {
+        notify_bus_event(self.m_bus_event_callback,
+                         bit_is_set<reg::setup>(epr)
+                           ? hal::usb::bus_event::setup_packet
+                           : hal::usb::bus_event::data_packet);
+      } else if (auto* const callback = self.m_receive_callbacks[endpoint]) {
+        callback->callback();
       }
-      remaining = remaining.subspan(1);
-      descriptor.tx_count++;
     }
   }
+}
 
-  // An explicit empty write (or a call to flush()) sends whatever is
-  // currently buffered, i.e. the terminating short packet / ZLP.
+void usb::handle_bus_reset() noexcept
+{
+  // A bus reset leaves the device at address 0 with every endpoint disabled
+  // (RM0008 section 23.4.2). Set the claimed ones up again.
+  usb_reg->daddr = enable_function.value<u32>();
+  for (u8 endpoint = 0; endpoint < endpoint_count; endpoint++) {
+    if (m_packet_sizes[endpoint] != 0) {
+      configure_endpoint(endpoint);
+    }
+  }
+}
+
+void usb::configure_endpoint(u8 p_endpoint) noexcept
+{
+  using reg = endpoint_register;
+  descriptor(p_endpoint).receive_count =
+    receive_size_field(m_packet_sizes[p_endpoint]);
+  // Every toggle and flag bit written as 0 except the flags, which a 1 keeps
+  usb_reg->epr[p_endpoint] = bit_value(0U)
+                               .insert<reg::address>(p_endpoint)
+                               .insert<reg::type>(m_types[p_endpoint])
+                               .set<reg::transmit_complete>()
+                               .set<reg::receive_complete>()
+                               .get();
+  reset_transmit(p_endpoint);
+  reset_receive(p_endpoint);
+  m_bytes_read[p_endpoint] = 0;
+}
+
+u8 usb::claim_endpoint(u8 p_type, packet_size p_size)
+{
+  u32 const size = value(p_size);
+  u8 number = 0;
+  for (u8 endpoint = 1; endpoint < endpoint_count; endpoint++) {
+    if (m_packet_sizes[endpoint] == 0) {
+      number = endpoint;
+      break;
+    }
+  }
+  if (number == 0) {
+    throw hal::device_or_resource_busy(this);
+  }
+
+  // First fit: try the start of pair memory and the end of each claimed pair's
+  // memory, and take the lowest that fits.
+  auto const fits = [this, size](u32 p_start) {
+    if ((p_start + (2U * size)) > packet_memory_size) {
+      return false;
+    }
+    for (u8 endpoint = 1; endpoint < endpoint_count; endpoint++) {
+      if (m_packet_sizes[endpoint] == 0) {
+        continue;
+      }
+      u32 const begin = descriptor(endpoint).transmit_address;
+      u32 const end = begin + (2U * m_packet_sizes[endpoint]);
+      if ((p_start < end) and (begin < (p_start + (2U * size)))) {
+        return false;
+      }
+    }
+    return true;
+  };
+  u32 start = packet_memory_size;
+  if (fits(first_pair_address)) {
+    start = first_pair_address;
+  }
+  for (u8 endpoint = 1; endpoint < endpoint_count; endpoint++) {
+    if (m_packet_sizes[endpoint] == 0) {
+      continue;
+    }
+    u32 const end =
+      descriptor(endpoint).transmit_address + (2U * m_packet_sizes[endpoint]);
+    if ((end < start) and fits(end)) {
+      start = end;
+    }
+  }
+  if (start == packet_memory_size) {
+    throw hal::device_or_resource_busy(this);
+  }
+
+  descriptor(number).transmit_address = start;
+  descriptor(number).receive_address = start + size;
+  m_types[number] = p_type;
+  // A non-zero size marks the number as claimed, so it is set last
+  m_packet_sizes[number] = static_cast<u8>(size);
+  configure_endpoint(number);
+  return number;
+}
+
+void usb::release_endpoint(u8 p_endpoint) noexcept
+{
+  using reg = endpoint_register;
+  auto const epr = usb_reg->epr[p_endpoint];
+  write_endpoint(
+    usb_reg->epr[p_endpoint],
+    status_toggle<reg::transmit_status>(epr, endpoint_status::disabled) |
+      status_toggle<reg::receive_status>(epr, endpoint_status::disabled));
+  m_receive_callbacks[p_endpoint] = nullptr;
+  m_packet_sizes[p_endpoint] = 0;
+}
+
+void usb::write(u8 p_endpoint, mem::scatter_span<byte const> p_data)
+{
+  auto& entry = descriptor(p_endpoint);
+  auto* const memory = packet_memory(entry.transmit_address);
+  u32 const size = m_packet_sizes[p_endpoint];
+  u32 count = entry.transmit_count;
+
+  for (auto const chunk : p_data.spans()) {
+    for (auto const data : chunk) {
+      if (count == size) {
+        entry.transmit_count = count;
+        transmit(p_endpoint);
+        count = 0;
+      }
+      auto& word = memory[count / 2U];
+      if ((count & 1U) == 0) {
+        word = data;
+      } else {
+        word = (word & 0xFFU) | (static_cast<u32>(data) << 8U);
+      }
+      count++;
+    }
+  }
+  entry.transmit_count = count;
+
   if (p_data.length() == 0) {
-    auto guard = co_await inner().tx_mutex[p_endpoint].lock(p_context);
-    set_tx_stat(p_endpoint, stat::valid);
-    co_await p_context.block_by_signal();
-    descriptor.tx_count = 0;
+    transmit(p_endpoint);
+  }
+}
+
+void usb::transmit(u8 p_endpoint)
+{
+  using namespace std::chrono_literals;
+  using reg = endpoint_register;
+
+  if (bit_is_set<control::force_suspend>(usb_reg->cntr)) {
+    if (not m_remote_wakeup) {
+      throw hal::operation_not_permitted(this);
+    }
+    // RM0008 section 23.4.5: signal resume for 1 to 15 ms to wake the host
+    bit_modify(usb_reg->cntr)
+      .clear<control::force_suspend>()
+      .set<control::resume_request>();
+    hal::sleep_for(2ms);
+    bit_modify(usb_reg->cntr).clear<control::resume_request>();
   }
 
-  co_return;
-}
-
-async::future<void> usb::wait_for_receive(async::context& p_context,
-                                          u8 p_endpoint)
-{
-  // TODO(#215): consider a form of a polling check to see if the endpoint
-  // already contains information, in which case, this should return
-  // immediately.
-  auto guard = co_await inner().rx_mutex[p_endpoint].lock(p_context);
-  co_await p_context.block_by_signal();
-  co_return;
-}
-
-async::future<hal::usb::bus_event> usb::wait_for_bus_event(
-  async::context& p_context)
-{
-  // TODO(#216): consider a form of a polling check to see if the endpoint
-  // already contains information, in which case, this should return
-  // immediately.
-  auto guard = co_await inner().rx_mutex[0].lock(p_context);
-  co_await p_context.block_by_signal();
-  co_return *std::exchange(inner().pending_bus_event, std::nullopt);
-}
-
-u8 usb::allocate_endpoint_number()
-{
-  auto& state = inner();
-  if (state.endpoints_allocated >= endpoint_count) {
-    throw hal::resource_unavailable_try_again(this);
+  // The transfer interrupt stays enabled, so there is nothing to disarm
+  hal::notifier::scope operation(m_transmit_notifiers[p_endpoint],
+                                 []() noexcept {});
+  // The hardware moves the status from VALID to NAK once the host has the
+  // packet
+  set_status<reg::transmit_status>(p_endpoint, endpoint_status::valid);
+  while (has_status<reg::transmit_status>(p_endpoint, endpoint_status::valid)) {
+    if (not operation.block_for(m_write_time_limit) and
+        has_status<reg::transmit_status>(p_endpoint, endpoint_status::valid)) {
+      set_status<reg::transmit_status>(p_endpoint, endpoint_status::nak);
+      descriptor(p_endpoint).transmit_count = 0;
+      throw hal::timed_out(this);
+    }
   }
-  return state.endpoints_allocated++;
+  descriptor(p_endpoint).transmit_count = 0;
 }
 
-void usb::remote_wakeup_enable(bool p_enabled)
+usize usb::read(u8 p_endpoint, mem::scatter_span<byte> p_buffer)
 {
-  inner().wake_enable = p_enabled;
+  using reg = endpoint_register;
+  // The hardware moves the status from VALID to NAK when a packet arrives
+  if (not has_status<reg::receive_status>(p_endpoint, endpoint_status::nak)) {
+    return 0;
+  }
+
+  auto const& entry = descriptor(p_endpoint);
+  u32 const received = entry.receive_count & received_count_mask;
+  auto const* const memory = packet_memory(entry.receive_address);
+  u32 offset = m_bytes_read[p_endpoint];
+  usize total = 0;
+
+  for (auto const chunk : p_buffer.spans()) {
+    auto const count = std::min<usize>(chunk.size(), received - offset);
+    for (usize index = 0; index < count; index++) {
+      auto const word = memory[offset / 2U];
+      chunk[index] = static_cast<byte>(word >> ((offset & 1U) * 8U));
+      offset++;
+    }
+    total += count;
+  }
+
+  if (offset == received) {
+    // The whole packet is read, so the endpoint can take the next one
+    offset = 0;
+    set_status<reg::receive_status>(p_endpoint, endpoint_status::valid);
+  }
+  m_bytes_read[p_endpoint] = static_cast<u8>(offset);
+  return total;
 }
 
-bool usb::remote_wakeup_granted()
+hal::usb::endpoint_info usb::driver_info() const
 {
-  return inner().wake_enable;
+  return {
+    .size = control_packet_size,
+    .number = 0,
+    .stalled =
+      has_status<endpoint_register::transmit_status>(0, endpoint_status::stall),
+  };
 }
 
-bool usb::setup_packet_pending()
+void usb::driver_stall(bool p_should_stall)
 {
-  return inner().setup_packet_pending;
+  using reg = endpoint_register;
+  if (p_should_stall) {
+    set_status<reg::receive_status>(0, endpoint_status::stall);
+    set_status<reg::transmit_status>(0, endpoint_status::stall);
+  } else {
+    set_status<reg::receive_status>(0, endpoint_status::valid);
+    set_status<reg::transmit_status>(0, endpoint_status::nak);
+  }
 }
 
-void usb::clear_setup_packet_flag()
+void usb::driver_reset()
 {
-  inner().setup_packet_pending = false;
+  configure_endpoint(0);
 }
 
-hal::ptr<hal::usb::control_endpoint> usb::acquire_control_endpoint()
+void usb::driver_connect(bool p_should_connect)
 {
-  return hal::allocate<control_endpoint>(memory_resource(), strong_from_this());
+  bit_modify(usb_reg->daddr).insert<enable_function>(p_should_connect);
 }
 
-usb_interrupt_endpoint_pair usb::acquire_interrupt_endpoint()
+void usb::driver_set_address(u8 p_address)
 {
-  auto const endpoint_number = allocate_endpoint_number();
-  auto out = hal::allocate<out_endpoint<hal::usb::interrupt_out_endpoint>>(
-    memory_resource(), strong_from_this(), endpoint_number);
-  auto in = hal::allocate<in_endpoint<hal::usb::interrupt_in_endpoint>>(
-    memory_resource(), strong_from_this(), endpoint_number);
-  return { .out = out, .in = in };
+  usb_reg->daddr = enable_function.value<u32>() | (p_address & 0x7FU);
 }
 
-usb_bulk_endpoint_pair usb::acquire_bulk_endpoint()
+void usb::driver_write(mem::scatter_span<byte const> p_data)
 {
-  auto const endpoint_number = allocate_endpoint_number();
-  auto out = hal::allocate<out_endpoint<hal::usb::bulk_out_endpoint>>(
-    memory_resource(), strong_from_this(), endpoint_number);
-  auto in = hal::allocate<in_endpoint<hal::usb::bulk_in_endpoint>>(
-    memory_resource(), strong_from_this(), endpoint_number);
-  return { .out = out, .in = in };
+  using reg = endpoint_register;
+  // Stall the host's status packet until the data stage is over
+  set_status<reg::receive_status>(0, endpoint_status::stall);
+  set_status<reg::transmit_status>(0, endpoint_status::nak);
+  write(0, p_data);
+  if (p_data.length() == 0) {
+    // The last packet has gone out. Stall further IN requests and take the
+    // host's status packet.
+    set_status<reg::transmit_status>(0, endpoint_status::stall);
+    set_status<reg::receive_status>(0, endpoint_status::valid);
+  }
 }
+
+usize usb::driver_read(mem::scatter_span<byte> p_buffer)
+{
+  return read(0, p_buffer);
+}
+
+void usb::driver_on_bus_event(hal::usb::bus_event_callback& p_callback)
+{
+  if (m_bus_event_callback != nullptr) {
+    throw hal::subscription_busy(this);
+  }
+  m_bus_event_callback = &p_callback;
+}
+
+void usb::driver_clear_bus_event() noexcept
+{
+  m_bus_event_callback = nullptr;
+}
+
+void usb::driver_remote_wakeup_enable(bool p_enabled)
+{
+  m_remote_wakeup = p_enabled;
+}
+
+bool usb::driver_remote_wakeup_granted()
+{
+  return m_remote_wakeup;
+}
+
+void usb::driver_acknowledge_sleep(bool)
+{
+  // The peripheral has no link power management (LPM) sleep state
+}
+
+hal::usb::lpm_support usb::driver_supports_lpm()
+{
+  return hal::usb::lpm_support().remote_wakeup_supported(true);
+}
+
+template<class In, class Out>
+usb::endpoints<In, Out>::endpoints(hal::ref<usb> p_usb,
+                                   packet_size p_packet_size)
+  : in(*this)
+  , out(*this)
+  , m_usb(p_usb)
+  , m_number(p_usb->claim_endpoint(
+      value(std::is_base_of_v<hal::usb::bulk_in_endpoint, In>
+              ? endpoint_type::bulk
+              : endpoint_type::interrupt),
+      p_packet_size))
+{
+}
+
+template<class In, class Out>
+usb::endpoints<In, Out>::endpoints::~endpoints()
+{
+  m_usb->release_endpoint(m_number);
+}
+
+template<class In, class Out>
+usb::endpoints<In, Out>::in_endpoint::in_endpoint(endpoints& p_pair)
+  : m_pair(&p_pair)
+{
+}
+
+template<class In, class Out>
+hal::usb::endpoint_info usb::endpoints<In, Out>::in_endpoint::driver_info()
+  const
+{
+  auto const number = m_pair->m_number;
+  return {
+    .size = m_pair->m_usb->m_packet_sizes[number],
+    .number = static_cast<u8>(number | 0x80U),
+    .stalled = has_status<endpoint_register::transmit_status>(
+      number, endpoint_status::stall),
+  };
+}
+
+template<class In, class Out>
+void usb::endpoints<In, Out>::in_endpoint::driver_stall(bool p_should_stall)
+{
+  set_status<endpoint_register::transmit_status>(
+    m_pair->m_number,
+    p_should_stall ? endpoint_status::stall : endpoint_status::nak);
+}
+
+template<class In, class Out>
+void usb::endpoints<In, Out>::in_endpoint::driver_reset()
+{
+  reset_transmit(m_pair->m_number);
+}
+
+template<class In, class Out>
+void usb::endpoints<In, Out>::in_endpoint::driver_write(
+  mem::scatter_span<byte const> p_data)
+{
+  m_pair->m_usb->write(m_pair->m_number, p_data);
+}
+
+template<class In, class Out>
+usb::endpoints<In, Out>::out_endpoint::out_endpoint(endpoints& p_pair)
+  : m_pair(&p_pair)
+{
+}
+
+template<class In, class Out>
+hal::usb::endpoint_info usb::endpoints<In, Out>::out_endpoint::driver_info()
+  const
+{
+  auto const number = m_pair->m_number;
+  return {
+    .size = m_pair->m_usb->m_packet_sizes[number],
+    .number = number,
+    .stalled = has_status<endpoint_register::receive_status>(
+      number, endpoint_status::stall),
+  };
+}
+
+template<class In, class Out>
+void usb::endpoints<In, Out>::out_endpoint::driver_stall(bool p_should_stall)
+{
+  set_status<endpoint_register::receive_status>(
+    m_pair->m_number,
+    p_should_stall ? endpoint_status::stall : endpoint_status::valid);
+}
+
+template<class In, class Out>
+void usb::endpoints<In, Out>::out_endpoint::driver_reset()
+{
+  reset_receive(m_pair->m_number);
+  m_pair->m_usb->m_bytes_read[m_pair->m_number] = 0;
+}
+
+template<class In, class Out>
+void usb::endpoints<In, Out>::out_endpoint::driver_on_receive(
+  hal::usb::receive_callback& p_callback)
+{
+  auto& slot = m_pair->m_usb->m_receive_callbacks[m_pair->m_number];
+  if (slot != nullptr) {
+    throw hal::subscription_busy(this);
+  }
+  slot = &p_callback;
+}
+
+template<class In, class Out>
+void usb::endpoints<In, Out>::out_endpoint::driver_clear_receive() noexcept
+{
+  m_pair->m_usb->m_receive_callbacks[m_pair->m_number] = nullptr;
+}
+
+template<class In, class Out>
+usize usb::endpoints<In, Out>::out_endpoint::driver_read(
+  mem::scatter_span<byte> p_buffer)
+{
+  return m_pair->m_usb->read(m_pair->m_number, p_buffer);
+}
+
+template class usb::endpoints<hal::usb::bulk_in_endpoint,
+                              hal::usb::bulk_out_endpoint>;
+template class usb::endpoints<hal::usb::interrupt_in_endpoint,
+                              hal::usb::interrupt_out_endpoint>;
 }  // namespace hal::stm32f1

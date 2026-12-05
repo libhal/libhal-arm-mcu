@@ -184,6 +184,61 @@ hal::static_ref<hal::can_id_filter> can_identifier_filter()
   return filters[0];
 }
 
+namespace {
+/// USB uses PA11/PA12 (the MicroMod USB lines) and the packet memory it
+/// shares with CAN1, so a demo can use USB or CAN, not both.
+hal::static_ref<hal::stm32f1::usb> usb_device()
+{
+  static hal::stm32f1::usb usb1;
+  return usb1;
+}
+
+// The endpoint resources below reach a half of a static pair through these
+// functions, which a static_ref's consteval constructor can't follow. The
+// pairs are function-local statics that live for the whole program, so
+// unsafe_assume_static() is safe.
+hal::stm32f1::usb::bulk_endpoints& usb_bulk_endpoints()
+{
+  static hal::stm32f1::usb::bulk_endpoints endpoints(usb_device());
+  return endpoints;
+}
+
+hal::stm32f1::usb::interrupt_endpoints& usb_interrupt_endpoints()
+{
+  static hal::stm32f1::usb::interrupt_endpoints endpoints(usb_device());
+  return endpoints;
+}
+}  // namespace
+
+hal::static_ref<hal::usb::control_endpoint> usb_control_endpoint()
+{
+  return usb_device();
+}
+
+hal::static_ref<hal::usb::bulk_in_endpoint> usb_bulk_in_endpoint()
+{
+  return hal::static_ref<hal::usb::bulk_in_endpoint>::unsafe_assume_static(
+    usb_bulk_endpoints().in);
+}
+
+hal::static_ref<hal::usb::bulk_out_endpoint> usb_bulk_out_endpoint()
+{
+  return hal::static_ref<hal::usb::bulk_out_endpoint>::unsafe_assume_static(
+    usb_bulk_endpoints().out);
+}
+
+hal::static_ref<hal::usb::interrupt_in_endpoint> usb_interrupt_in_endpoint()
+{
+  return hal::static_ref<hal::usb::interrupt_in_endpoint>::unsafe_assume_static(
+    usb_interrupt_endpoints().in);
+}
+
+hal::static_ref<hal::usb::interrupt_out_endpoint> usb_interrupt_out_endpoint()
+{
+  return hal::static_ref<hal::usb::interrupt_out_endpoint>::
+    unsafe_assume_static(usb_interrupt_endpoints().out);
+}
+
 hal::static_ref<hal::serial> console()
 {
   static hal::stm32f1::usart usart1(hal::stm32f1::peripheral::usart1);

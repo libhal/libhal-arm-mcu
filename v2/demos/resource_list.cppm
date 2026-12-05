@@ -72,6 +72,11 @@ hal::static_ref<hal::can_transceiver> can_transceiver();
 hal::static_ref<hal::can_bus_manager> can_bus_manager();
 hal::static_ref<hal::can_interrupt> can_interrupt();
 hal::static_ref<hal::can_id_filter> can_identifier_filter();
+hal::static_ref<hal::usb::control_endpoint> usb_control_endpoint();
+hal::static_ref<hal::usb::bulk_in_endpoint> usb_bulk_in_endpoint();
+hal::static_ref<hal::usb::bulk_out_endpoint> usb_bulk_out_endpoint();
+hal::static_ref<hal::usb::interrupt_in_endpoint> usb_interrupt_in_endpoint();
+hal::static_ref<hal::usb::interrupt_out_endpoint> usb_interrupt_out_endpoint();
 
 // Left out until their drivers are ported (see ../CMakeLists.txt): the usb_*()
 // endpoints.

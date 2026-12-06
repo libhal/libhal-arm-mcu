@@ -720,7 +720,7 @@ export struct interrupt_priority_settings
  *
  * @pre Called with privileged access to the Cortex-M control registers.
  * @param p_irq - peripheral interrupt number or core exception
- * @param p_priority - encoded hardware priority, with implemented bits at the
+ * @param p_settings - encoded hardware priority, with implemented bits at the
  * top
  */
 export void interrupt_priority(irq_t p_irq,

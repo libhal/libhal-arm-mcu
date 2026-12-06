@@ -24,7 +24,7 @@ int main()
   using namespace hal::cortex_m;
 
   "fixed-priority and reserved exceptions are ignored"_test = []() {
-    // These calls must not touch MMIO, so they are safe on the host.
+    // These calls must not touch hardware registers, so they run on the host.
     for (auto const exception : { irq::top_of_stack,
                                   irq::reset,
                                   irq::non_maskable_interrupt,

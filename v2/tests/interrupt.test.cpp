@@ -32,7 +32,7 @@ int main()
                                   irq::reserve7,
                                   irq::reserve12 }) {
       // Exercise
-      interrupt_priority(exception, { .priority = 0x50 });
+      interrupt_priority(exception, { .priority = 5 });
 
       // Verify
       expect(interrupt_priority(exception) == 0_u);
@@ -42,7 +42,7 @@ int main()
   "out-of-range peripheral IRQs are ignored"_test = []() {
     for (auto const number : std::array<irq_t, 3>{ -32, 240, 1024 }) {
       // Exercise
-      interrupt_priority(number, { .priority = 0x50 });
+      interrupt_priority(number, { .priority = 5 });
 
       // Verify
       expect(interrupt_priority(number) == 0_u);

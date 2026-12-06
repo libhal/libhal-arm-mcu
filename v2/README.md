@@ -39,8 +39,7 @@ yet are left out of the build: their lines in `CMakeLists.txt`,
   Resources that share a peripheral are constructed from it, too
   (`hal::stm32f1::adc::channel battery(adc1, hal::stm32f1::adc_pins::pa0);`).
   Their constructors take the peripheral as `[[clang::lifetimebound]]`, so a
-  resource can't outlive it. No `acquire_*()` functions, no `create()`
-  factories, no `hal::pimpl`.
+  resource can't outlive it.
 - The application decides where a driver lives: on the stack, as a static, or
   on the heap with `hal::make_owner<T>(allocator, ...)`.
 
@@ -73,4 +72,3 @@ yet are left out of the build: their lines in `CMakeLists.txt`,
   - Extended CAN interfaces (not `hal::can`)
   - USB interfaces
 - `hal::v5::strong_ptr` will be brought into the `hal` namespace, eliminating the need to type `v5::` everywhere.
--

@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+module;
+
+#include <cstddef>
+
 export module hal.arm_mcu.cortex_m:interrupt;
 
 import std;
@@ -101,12 +105,17 @@ struct nvic_register_t
   /// Reserved 4
   std::array<u32, 56U> reserved4;
   /// Offset: 0x300 (R/W)  Interrupt Priority Register (8Bit wide)
-  std::array<u8 volatile, 240U> ip;
+  // Word accesses also work on Cortex-M0, whose NVIC does not support byte
+  // accesses to the priority registers. Each word holds four priorities.
+  std::array<u32 volatile, 60U> ip;
   /// Reserved 5
   std::array<u32, 644U> reserved5;
   /// Offset: 0xE00 ( /W)  Software Trigger Interrupt Register
   u32 volatile stir;
 };
+
+static_assert(offsetof(nvic_register_t, ip) == 0x300);
+static_assert(offsetof(nvic_register_t, stir) == 0xE00);
 
 /// NVIC address
 constexpr auto nvic_address = static_cast<uptr>(0xE000'E100UL);
@@ -658,6 +667,118 @@ private:
   /// already masked.
   u32 m_primask = 0;
 };
+namespace {
+u32 volatile* priority_register(irq_t p_irq)
+{
+  if (p_irq >= 0) {
+    auto const index = static_cast<usize>(p_irq) / 4;
+    return index < nvic->ip.size() ? &nvic->ip[index] : nullptr;
+  }
+
+  switch (static_cast<irq>(p_irq)) {
+    case irq::memory_management_fault:
+    case irq::bus_fault:
+    case irq::usage_fault:
+    case irq::software_call:
+    case irq::pend_sv:
+    case irq::systick:
+      return &scb->shp[static_cast<usize>(p_irq + 12) / 4];
+    default:
+      return nullptr;
+  }
+}
+}  // namespace
+
+/**
+ * @brief An interrupt priority encoded for the device's implemented bits
+ */
+export struct interrupt_priority_settings
+{
+  /// Most-significant-bit aligned priority, for example 0x50 for logical
+  /// priority 5 on a device with four implemented priority bits.
+  u8 priority;
+};
+
+/**
+ * @brief Set an interrupt's encoded hardware priority
+ *
+ * Priorities are 8-bit, most-significant-bit aligned hardware values. For a
+ * device with four implemented priority bits, logical priority 5 is `0x50`.
+ * Unimplemented low bits are ignored by the hardware. Smaller values have
+ * higher urgency. This does not change interrupt priority grouping.
+ *
+ * Supports peripheral IRQs 0 through 239 and the configurable exceptions in
+ * `irq` that the core implements. Fixed-priority exceptions, reserved entries,
+ * and out-of-range IRQs are ignored. Vector-table initialization is not needed.
+ *
+ * Usage:
+ *
+ * ```cpp
+ * // A notifying ISR on a device with four priority bits, logical priority 5.
+ * hal::cortex_m::interrupt_priority(28, { .priority = 0x50 });
+ * ```
+ *
+ * @pre Called with privileged access to the Cortex-M control registers.
+ * @param p_irq - peripheral interrupt number or core exception
+ * @param p_priority - encoded hardware priority, with implemented bits at the
+ * top
+ */
+export void interrupt_priority(irq_t p_irq,
+                               interrupt_priority_settings p_settings)
+{
+  auto* const priority = priority_register(p_irq);
+  if (priority == nullptr) {
+    return;
+  }
+  auto const shift = (static_cast<u32>(p_irq) & 0x3U) * 8;
+  // Cortex-M0 requires a word read/modify/write. Protect adjacent IRQ fields
+  // against an interrupt changing another priority in the same word.
+  interrupt_mask_guard guard;
+  *priority = (*priority & ~(0xFFU << shift)) |
+              (static_cast<u32>(p_settings.priority) << shift);
+}
+
+/**
+ * @brief Set an encoded hardware priority using an IRQ enumeration
+ * @pre Called with privileged access to the Cortex-M control registers.
+ * @param p_irq - peripheral interrupt or core exception
+ * @param p_settings - 8-bit, most-significant-bit aligned hardware priority
+ */
+export void interrupt_priority(irq_enum auto p_irq,
+                               interrupt_priority_settings p_settings)
+{
+  interrupt_priority(static_cast<irq_t>(p_irq), p_settings);
+}
+
+/**
+ * @brief Read an interrupt's encoded hardware priority
+ * @pre Called with privileged access to the Cortex-M control registers.
+ * @param p_irq - peripheral interrupt number or core exception
+ * @return u8 - most-significant-bit aligned priority, or zero for an
+ * unsupported exception or out-of-range IRQ. Unimplemented priority bits read
+ * as zero.
+ */
+export [[nodiscard]] u8 interrupt_priority(irq_t p_irq)
+{
+  auto* const priority = priority_register(p_irq);
+  if (priority == nullptr) {
+    return 0;
+  }
+  auto const shift = (static_cast<u32>(p_irq) & 0x3U) * 8;
+  return static_cast<u8>((*priority >> shift) & 0xFFU);
+}
+
+/**
+ * @brief Read an encoded hardware priority using an IRQ enumeration
+ * @pre Called with privileged access to the Cortex-M control registers.
+ * @param p_irq - peripheral interrupt or core exception
+ * @return u8 - encoded priority, or zero for an unsupported IRQ
+ */
+export [[nodiscard]] u8 interrupt_priority(irq_enum auto p_irq)
+{
+  return interrupt_priority(static_cast<irq_t>(p_irq));
+}
+
 }  // namespace hal::cortex_m
 
 // Single version for ALL Cortex-M processors

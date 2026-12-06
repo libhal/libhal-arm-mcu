@@ -181,6 +181,7 @@ libhal_add_tests(arm-mcu
     TEST_NAMES
         gpio
         i2c
+        interrupt
         pin
         power
         stm32_generic/pwm

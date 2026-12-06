@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+module;
+
+#include <cstddef>
+
 export module hal.arm_mcu.cortex_m:system_control;
 
 import std;
@@ -41,7 +45,8 @@ struct scb_registers_t
   /// Offset: 0x014 (R/W)  Configuration Control Register
   std::uint32_t volatile ccr;
   /// Offset: 0x018 (R/W)  System Handlers Priority Registers (4-7, 8-11, 5)
-  std::array<std::uint8_t volatile, 12U> shp;
+  // Word accesses also support Cortex-M0 system-handler priority registers.
+  std::array<std::uint32_t volatile, 3U> shp;
   /// Offset: 0x024 (R/W)  System Handler Control and State Register
   std::uint32_t volatile shcsr;
   /// Offset: 0x028 (R/W)  Configurable Fault Status Register
@@ -71,6 +76,11 @@ struct scb_registers_t
   /// Offset: 0x088 (R/W)  Coprocessor Access Control Register
   std::uint32_t volatile cpacr;
 };
+
+#if defined(__arm__)
+static_assert(offsetof(scb_registers_t, shp) == 0x018);
+static_assert(offsetof(scb_registers_t, shcsr) == 0x024);
+#endif
 
 /// System control block address
 constexpr auto scb_address = static_cast<uptr>(0xE000'ED00UL);

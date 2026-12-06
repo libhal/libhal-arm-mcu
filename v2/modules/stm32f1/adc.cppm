@@ -50,8 +50,8 @@ export enum class adc_pins : hal::u8
  * @brief STM32F1 ADC peripheral manager
  *
  * Owns one of the STM32F1's ADC hardware blocks and keeps it powered for as
- * long as the manager lives. Its channels are handed out by value from
- * `acquire_channel()`. Every channel shares the one converter, which runs one
+ * long as the manager lives. Construct an `adc::channel` from it for each
+ * analog input pin. Every channel shares the one converter, which runs one
  * conversion at a time. Only `adc1` and `adc2` are supported.
  *
  * Every read holds the manager's lock for its whole conversion, so channels
@@ -65,8 +65,10 @@ export enum class adc_pins : hal::u8
  * static hal::no_op_lock single_context;
  * static hal::stm32f1::adc adc1(
  *   hal::stm32f1::peripheral::adc1, clock, single_context);
- * static auto battery = adc1.acquire_channel(hal::stm32f1::adc_pins::pa0);
- * static auto throttle = adc1.acquire_channel(hal::stm32f1::adc_pins::pb1);
+ * static hal::stm32f1::adc::channel battery(adc1,
+ *                                          hal::stm32f1::adc_pins::pa0);
+ * static hal::stm32f1::adc::channel throttle(adc1,
+ *                                           hal::stm32f1::adc_pins::pb1);
  * ```
  */
 export class adc
@@ -78,7 +80,7 @@ public:
    * @brief Claim an ADC peripheral, power it on, and calibrate it
    *
    * The peripheral is powered off and released when the manager is
-   * destroyed. The manager must outlive every channel acquired from it.
+   * destroyed. The manager must outlive every channel constructed from it.
    *
    * @param p_id - which ADC peripheral to manage. Must be `adc1` or `adc2`.
    * @param p_clock - times the converter's power-up before calibration. It
@@ -106,21 +108,6 @@ public:
   /// Power off the peripheral
   ~adc();
 
-  /**
-   * @brief Acquire a channel of this ADC
-   *
-   * Claims the pin and sets it to analog input mode.
-   *
-   * @param p_pin - analog input pin to sample
-   * @return channel - the channel, which can't be copied or moved. Store it
-   * where it is returned, or use `hal::make_owner_from()` to put it on the
-   * heap.
-   * @throws hal::device_or_resource_busy - if another driver has claimed the
-   * pin
-   */
-  [[nodiscard]] channel acquire_channel(adc_pins p_pin)
-    [[clang::lifetimebound]];
-
 private:
   /// @throws hal::device_or_resource_busy - if another read of this ADC is
   /// in progress, which only a lock that doesn't block lets through
@@ -139,12 +126,23 @@ private:
  * interrupts. If the manager's lock doesn't block, such as a
  * `hal::no_op_lock`, a read that interrupts another read of the same ADC
  * throws `hal::device_or_resource_busy`.
- *
- * Only `adc::acquire_channel()` creates one.
  */
 class adc::channel final : public hal::adc16
 {
 public:
+  /**
+   * @brief Claim an analog input pin of an ADC
+   *
+   * Claims the pin and sets it to analog input mode.
+   *
+   * @param p_manager - the ADC that samples the pin. It must outlive the
+   * channel.
+   * @param p_pin - analog input pin to sample
+   * @throws hal::device_or_resource_busy - if another driver has claimed the
+   * pin
+   */
+  channel(hal::ref<adc> p_manager [[clang::lifetimebound]], adc_pins p_pin);
+
   channel(channel const&) = delete;
   channel& operator=(channel const&) = delete;
   channel(channel&&) = delete;
@@ -154,10 +152,6 @@ public:
   ~channel();
 
 private:
-  friend class adc;
-
-  channel(adc& p_manager, adc_pins p_pin);
-
   u16 driver_read() override;
 
   hal::ref<adc> m_manager;

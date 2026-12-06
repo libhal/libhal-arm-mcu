@@ -36,9 +36,10 @@ yet are left out of the build: their lines in `CMakeLists.txt`,
 
 - Drivers are returned and stored **by value**. Simple drivers are constructed
   directly (`hal::stm32f1::output_pin led({ .port = 'C', .pin = 13 });`).
-  Managers are constructed directly too, and hand out resources by value from
-  `acquire_*()`, which is `[[clang::lifetimebound]]` so a resource can't
-  outlive its manager. No `create()` factories, no `hal::pimpl`.
+  Resources that share a peripheral are constructed from it, too
+  (`hal::stm32f1::adc::channel battery(adc1, hal::stm32f1::adc_pins::pa0);`).
+  Their constructors take the peripheral as `[[clang::lifetimebound]]`, so a
+  resource can't outlive it.
 - The application decides where a driver lives: on the stack, as a static, or
   on the heap with `hal::make_owner<T>(allocator, ...)`.
 
@@ -71,4 +72,3 @@ yet are left out of the build: their lines in `CMakeLists.txt`,
   - Extended CAN interfaces (not `hal::can`)
   - USB interfaces
 - `hal::v5::strong_ptr` will be brought into the `hal` namespace, eliminating the need to type `v5::` everywhere.
--

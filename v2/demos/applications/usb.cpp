@@ -121,9 +121,9 @@ public:
 
   void write(mem::scatter_span<hal::byte const> p_data)
   {
-    // The host only takes data while a terminal has the port open, which it
-    // signals with DTR. Writing otherwise would wait and time out.
-    if (not m_port_connected or not m_control_line_state.dtr()) {
+    // DTR is not required: many terminals clear it so that boards wired for
+    // auto-reset don't reset. A timed out write marks the port closed instead.
+    if (not m_port_connected) {
       return;
     }
     // At full speed the host asks for bulk data about every millisecond while
@@ -133,7 +133,7 @@ public:
       hal::usb::write_and_flush(*m_serial_tx, p_data, time_limit);
     } catch (hal::timed_out const&) {
       // The host stopped reading, or suspended the bus. Treat the port as
-      // closed until the host sends data again.
+      // closed until the host sends data or a request again.
       m_port_connected = false;
     }
   }

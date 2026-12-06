@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+module;
+
+#include <cstddef>
+
 export module hal.arm_mcu.cortex_m:interrupt;
 
 import std;
@@ -101,12 +105,17 @@ struct nvic_register_t
   /// Reserved 4
   std::array<u32, 56U> reserved4;
   /// Offset: 0x300 (R/W)  Interrupt Priority Register (8Bit wide)
-  std::array<u8 volatile, 240U> ip;
+  // Word accesses also work on Cortex-M0, whose NVIC does not support byte
+  // accesses to the priority registers. Each word holds four priorities.
+  std::array<u32 volatile, 60U> ip;
   /// Reserved 5
   std::array<u32, 644U> reserved5;
   /// Offset: 0xE00 ( /W)  Software Trigger Interrupt Register
   u32 volatile stir;
 };
+
+static_assert(offsetof(nvic_register_t, ip) == 0x300);
+static_assert(offsetof(nvic_register_t, stir) == 0xE00);
 
 /// NVIC address
 constexpr auto nvic_address = static_cast<uptr>(0xE000'E100UL);
@@ -658,6 +667,151 @@ private:
   /// already masked.
   u32 m_primask = 0;
 };
+/// @cond INTERNAL
+/// The word holding `p_irq`'s 8-bit priority field, or nullptr if `p_irq`
+/// has no configurable priority.
+u32 volatile* priority_register(irq_t p_irq)
+{
+  if (p_irq >= 0) {
+    auto const index = static_cast<usize>(p_irq) / 4;
+    return (index < nvic->ip.size()) ? &nvic->ip[index] : nullptr;
+  }
+
+  switch (static_cast<irq>(p_irq)) {
+    case irq::memory_management_fault:
+    case irq::bus_fault:
+    case irq::usage_fault:
+    case irq::software_call:
+    case irq::pend_sv:
+    case irq::systick:
+      return &scb->shp[static_cast<usize>(p_irq + 12) / 4];
+    default:
+      return nullptr;
+  }
+}
+
+/// Write all ones to the priority field at `p_shift` and return the bits that
+/// stick, shifted down to bit 0. A chip implements only the top bits of each
+/// field (0xF0 on a chip with four bits); the rest read as zero. Leaves the
+/// field at the lowest urgency, so call it with interrupts masked.
+u32 implemented_priority_bits(u32 volatile& p_register, u32 p_shift)
+{
+  auto const field = 0xFFU << p_shift;
+  p_register = p_register | field;
+  return (p_register & field) >> p_shift;
+}
+/// @endcond
+
+/**
+ * @brief Interrupt priority settings
+ */
+export struct interrupt_priority_settings
+{
+  /// Priority level. 0 is the most urgent. If the level is larger than the
+  /// chip supports, the least urgent level is used instead.
+  u8 priority;
+};
+
+/**
+ * @brief Set an interrupt's priority level
+ *
+ * Smaller levels are more urgent. Each chip implements some number of
+ * priority bits, and so some number of levels: 16 for four bits (STM32F1),
+ * 4 for two bits (Cortex-M0). The level is shifted into the bits the chip
+ * implements, which this function finds by writing to the register and
+ * reading it back. If the level is larger than the chip supports, the least
+ * urgent level is used instead. This does not change interrupt priority
+ * grouping.
+ *
+ * Supports peripheral IRQs 0 through 239 and the configurable exceptions in
+ * `irq` that the core implements. Fixed-priority exceptions, reserved entries,
+ * and out-of-range IRQs are ignored. Vector-table initialization is not needed.
+ *
+ * ```cpp
+ * // Level 5 of 16 on an STM32F1, which writes 0x50 to the register.
+ * hal::cortex_m::interrupt_priority(hal::stm32f1::irq::usart1,
+ *                                   { .priority = 5 });
+ * ```
+ *
+ * @pre Called with privileged access to the Cortex-M control registers.
+ * @param p_irq - peripheral interrupt number or core exception
+ * @param p_settings - priority level to set
+ */
+export void interrupt_priority(irq_t p_irq,
+                               interrupt_priority_settings p_settings)
+{
+  auto* const priority = priority_register(p_irq);
+  if (priority == nullptr) {
+    return;
+  }
+  auto const shift = (static_cast<u32>(p_irq) & 0b11U) * 8U;
+  // Cortex-M0 requires word accesses. Masking interrupts keeps an ISR from
+  // changing another priority in the same word between the read and the
+  // write, and nothing preempts while the field briefly holds all ones.
+  interrupt_mask_guard guard;
+  auto const implemented = implemented_priority_bits(*priority, shift);
+  auto const level_shift = static_cast<u32>(std::countr_zero(implemented));
+  auto const level =
+    std::min<u32>(p_settings.priority, implemented >> level_shift);
+  *priority =
+    (*priority & ~(0xFFU << shift)) | ((level << level_shift) << shift);
+}
+
+/**
+ * @brief Set an interrupt's priority level using an IRQ enumeration
+ * @pre Called with privileged access to the Cortex-M control registers.
+ * @param p_irq - peripheral interrupt or core exception
+ * @param p_settings - priority level to set
+ */
+export void interrupt_priority(irq_enum auto p_irq,
+                               interrupt_priority_settings p_settings)
+{
+  interrupt_priority(static_cast<irq_t>(p_irq), p_settings);
+}
+
+/**
+ * @brief Read an interrupt's priority level
+ *
+ * Finds the bits the chip implements the same way the setter does, then
+ * restores the register.
+ *
+ * ```cpp
+ * auto const level = hal::cortex_m::interrupt_priority(
+ *   hal::stm32f1::irq::usart1);  // 5 after the setter example above
+ * ```
+ *
+ * @pre Called with privileged access to the Cortex-M control registers.
+ * @param p_irq - peripheral interrupt number or core exception
+ * @return u8 - priority level, or zero for an unsupported exception or
+ * out-of-range IRQ
+ */
+export [[nodiscard]] u8 interrupt_priority(irq_t p_irq)
+{
+  auto* const priority = priority_register(p_irq);
+  if (priority == nullptr) {
+    return 0;
+  }
+  auto const shift = (static_cast<u32>(p_irq) & 0b11U) * 8U;
+  interrupt_mask_guard guard;
+  auto const saved = *priority;
+  auto const implemented = implemented_priority_bits(*priority, shift);
+  *priority = saved;
+  auto const encoded = (saved >> shift) & implemented;
+  auto const level_shift = static_cast<u32>(std::countr_zero(implemented));
+  return static_cast<u8>(encoded >> level_shift);
+}
+
+/**
+ * @brief Read an interrupt's priority level using an IRQ enumeration
+ * @pre Called with privileged access to the Cortex-M control registers.
+ * @param p_irq - peripheral interrupt or core exception
+ * @return u8 - priority level, or zero for an unsupported IRQ
+ */
+export [[nodiscard]] u8 interrupt_priority(irq_enum auto p_irq)
+{
+  return interrupt_priority(static_cast<irq_t>(p_irq));
+}
+
 }  // namespace hal::cortex_m
 
 // Single version for ALL Cortex-M processors

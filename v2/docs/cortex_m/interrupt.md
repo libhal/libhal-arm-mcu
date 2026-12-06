@@ -18,6 +18,26 @@
 ```{doxygenvariable} hal::cortex_m::core_interrupts
 ```
 
+## Interrupt priorities
+
+```{doxygenstruct} hal::cortex_m::interrupt_priority_settings
+:members:
+```
+
+```{doxygenfunction} hal::cortex_m::interrupt_priority(irq_t p_irq, interrupt_priority_settings p_settings)
+```
+
+```{doxygenfunction} hal::cortex_m::interrupt_priority(irq_enum auto p_irq, interrupt_priority_settings p_settings)
+```
+
+```{doxygenfunction} hal::cortex_m::interrupt_priority(irq_t p_irq)
+```
+
+```{doxygenfunction} hal::cortex_m::interrupt_priority(irq_enum auto p_irq)
+```
+
+## Interrupt handlers
+
 ```{doxygenfunction} hal::cortex_m::default_interrupt_handler
 ```
 

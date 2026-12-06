@@ -77,72 +77,47 @@ usart_resources resources_for(peripheral p_id)
 
 }  // namespace
 
-usart::usart(peripheral p_id)
+usart::usart(peripheral p_id,
+             std::span<hal::byte> p_buffer,
+             hal::serial::settings const& p_settings)
   : m_id(p_id)
+  , m_tx(resources_for(p_id).tx)
+  , m_rx(resources_for(p_id).rx)
+  // Claims the channel first, so its destructor releases it if anything
+  // below throws.
+  , m_receive_dma(resources_for(p_id).receive_request)
+  , m_uart(
+      // NOLINTNEXTLINE(performance-no-int-to-ptr)
+      reinterpret_cast<void*>(peripheral_to_register(p_id)),
+      p_buffer)
 {
-  // Rejects unsupported peripherals before anything is claimed.
-  [[maybe_unused]] auto const reg = peripheral_to_register(p_id);
-  claim(p_id);
-  power_on(p_id);
-  // Start from the reset state, whatever ran before (e.g. a bootloader) left.
-  reset_peripheral(p_id);
-}
-
-usart::~usart()
-{
-  power_off(m_id);
-  release(m_id);
-}
-
-usart::serial usart::acquire_serial(std::span<hal::byte> p_buffer,
-                                    hal::serial::settings const& p_settings)
-{
-  if (m_serial_acquired) {
-    throw hal::device_or_resource_busy(this);
-  }
   if (p_buffer.size() > max_dma_length) {
     throw hal::operation_not_supported(this);
   }
-  return { *this, p_buffer, p_settings };
-}
-
-usart::serial::serial(usart& p_manager,
-                      std::span<hal::byte> p_buffer,
-                      hal::serial::settings const& p_settings)
-  : m_manager(p_manager)
-  , m_id(p_manager.m_id)
-  // Claims the channel first, so its destructor releases it if a pin claim
-  // below throws.
-  , m_receive_dma(resources_for(p_manager.m_id).receive_request)
-  , m_uart(
-      // NOLINTNEXTLINE(performance-no-int-to-ptr)
-      reinterpret_cast<void*>(peripheral_to_register(p_manager.m_id)),
-      p_buffer)
-{
-  auto const resources = resources_for(m_id);
-  m_tx = resources.tx;
-  m_rx = resources.rx;
-
-  // Claim both pins or neither: check RX first, so a TX claim that succeeds
-  // is never left behind by an RX claim that throws.
-  if (is_pin_claimed(m_rx)) {
+  // Throws if the baud rate can't be reached, before anything is claimed. The
+  // configure() call below then can't throw, so nothing needs undoing.
+  [[maybe_unused]] auto const brr =
+    stm32_generic::compute_usart_brr(frequency(m_id), p_settings.baud_rate);
+  // Claim everything or nothing: check first, so a claim that succeeds is
+  // never left behind by one that throws.
+  if (is_claimed(m_id) or is_pin_claimed(m_tx) or is_pin_claimed(m_rx)) {
     throw hal::device_or_resource_busy(this);
   }
-  claim_pin(m_tx);
-  claim_pin(m_rx);
-
-  m_receive_dma.receive_circular(*m_uart.data_register(), p_buffer);
+  claim(m_id);
+  power_on(m_id);
+  // Start from the reset state, whatever ran before (e.g. a bootloader) left.
+  reset_peripheral(m_id);
 
   m_uart.configure(p_settings, frequency(m_id));
 
+  claim_pin(m_tx);
+  claim_pin(m_rx);
+  m_receive_dma.receive_circular(*m_uart.data_register(), p_buffer);
   configure_pin(m_tx, push_pull_alternative_output);
   configure_pin(m_rx, input_pull_up);
-
-  // Set last, so a constructor that throws leaves the manager free.
-  m_manager->m_serial_acquired = true;
 }
 
-usart::serial::~serial()
+usart::~usart()
 {
   // Stop DMA writing into the receive buffer, which may be freed next.
   m_receive_dma.stop();
@@ -150,25 +125,26 @@ usart::serial::~serial()
   reset_pin(m_rx);
   release_pin(m_tx);
   release_pin(m_rx);
-  m_manager->m_serial_acquired = false;
+  power_off(m_id);
+  release(m_id);
 }
 
-void usart::serial::driver_configure(hal::serial::settings const& p_settings)
+void usart::driver_configure(hal::serial::settings const& p_settings)
 {
   m_uart.configure(p_settings, frequency(m_id));
 }
 
-void usart::serial::driver_write(mem::scatter_span<hal::byte const> p_data)
+void usart::driver_write(mem::scatter_span<hal::byte const> p_data)
 {
   m_uart.write(p_data);
 }
 
-hal::circular_span<hal::byte const> usart::serial::driver_receive_buffer()
+hal::circular_span<hal::byte const> usart::driver_receive_buffer()
 {
   return m_uart.receive_buffer();
 }
 
-hal::usize usart::serial::driver_receive_count()
+hal::usize usart::driver_receive_count()
 {
   return m_receive_dma.circular_received();
 }

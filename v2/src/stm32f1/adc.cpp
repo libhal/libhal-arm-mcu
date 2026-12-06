@@ -213,11 +213,6 @@ adc::~adc()
   release(m_id);
 }
 
-adc::channel adc::acquire_channel(adc_pins p_pin)
-{
-  return { *this, p_pin };
-}
-
 u16 adc::read(adc_pins p_pin)
 {
   // Waits while another context is converting. Not std::scoped_lock, which
@@ -235,7 +230,7 @@ u16 adc::read(adc_pins p_pin)
   return sample;
 }
 
-adc::channel::channel(adc& p_manager, adc_pins p_pin)
+adc::channel::channel(hal::ref<adc> p_manager, adc_pins p_pin)
   : m_manager(p_manager)
   , m_pin(p_pin)
 {

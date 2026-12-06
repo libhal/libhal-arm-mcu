@@ -23,9 +23,6 @@ find_package(libhal REQUIRED)
 find_package(libhal-util REQUIRED)
 
 libhal_project_init()
-# Drivers are being ported to libhal 5.0.0-alpha.1 one at a time (see README).
-# Until a driver is ported, it is left out of the build and its line below
-# stays commented out.
 libhal_add_library(arm-mcu
     MODULES
         modules/arm_mcu.cppm
@@ -64,7 +61,7 @@ libhal_add_library(arm-mcu
         modules/stm32f1/timer.cppm
         modules/stm32f1/pwm.cppm
         modules/stm32f1/quadrature_encoder.cppm
-        # modules/stm32f1/usb.cppm
+        modules/stm32f1/usb.cppm
     SOURCES
         src/dwt_counter.cpp
         src/stacktrace.cpp
@@ -81,7 +78,7 @@ libhal_add_library(arm-mcu
         src/stm32f1/timer_clock.cpp
         src/stm32f1/pwm.cpp
         src/stm32f1/quadrature_encoder.cpp
-        # src/stm32f1/usb.cpp
+        src/stm32f1/usb.cpp
 )
 
 target_link_libraries(arm-mcu

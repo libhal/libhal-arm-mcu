@@ -72,9 +72,9 @@ hal::static_ref<memory_copier> copier()
 
 hal::static_ref<hal::steady_clock> clock()
 {
-  static hal::cortex_m::dwt_counter counter(
-    hal::stm32f1::frequency(hal::stm32f1::peripheral::cpu));
-  return counter;
+  // Not the DWT cycle counter: on the STM32F103 it only counts at full speed
+  // while a debugger keeps the debug domain powered.
+  return wide_timer_clock();
 }
 
 hal::static_ref<hal::timed_interrupt> timer()
@@ -182,6 +182,61 @@ hal::static_ref<hal::can_id_filter> can_identifier_filter()
 {
   static hal::stm32f1::can::identifier_filters filters(can_device());
   return filters[0];
+}
+
+namespace {
+/// USB uses PA11/PA12 (the MicroMod USB lines) and the packet memory it
+/// shares with CAN1, so a demo can use USB or CAN, not both.
+hal::static_ref<hal::stm32f1::usb> usb_device()
+{
+  static hal::stm32f1::usb usb1;
+  return usb1;
+}
+
+hal::static_ref<hal::stm32f1::usb::bulk_endpoints> usb_bulk_endpoints()
+{
+  static hal::stm32f1::usb::bulk_endpoints endpoints(usb_device());
+  return endpoints;
+}
+
+hal::static_ref<hal::stm32f1::usb::interrupt_endpoints>
+usb_interrupt_endpoints()
+{
+  static hal::stm32f1::usb::interrupt_endpoints endpoints(usb_device());
+  return endpoints;
+}
+}  // namespace
+
+hal::static_ref<hal::usb::control_endpoint> usb_control_endpoint()
+{
+  return usb_device();
+}
+
+// A static_ref can't be built from a member of the object another static_ref
+// refers to, so the halves below use unsafe_assume_static(). Each half is a
+// member of a pair that is itself a proven static, so it is static too.
+hal::static_ref<hal::usb::bulk_in_endpoint> usb_bulk_in_endpoint()
+{
+  return hal::static_ref<hal::usb::bulk_in_endpoint>::unsafe_assume_static(
+    usb_bulk_endpoints()->in);
+}
+
+hal::static_ref<hal::usb::bulk_out_endpoint> usb_bulk_out_endpoint()
+{
+  return hal::static_ref<hal::usb::bulk_out_endpoint>::unsafe_assume_static(
+    usb_bulk_endpoints()->out);
+}
+
+hal::static_ref<hal::usb::interrupt_in_endpoint> usb_interrupt_in_endpoint()
+{
+  return hal::static_ref<hal::usb::interrupt_in_endpoint>::unsafe_assume_static(
+    usb_interrupt_endpoints()->in);
+}
+
+hal::static_ref<hal::usb::interrupt_out_endpoint> usb_interrupt_out_endpoint()
+{
+  return hal::static_ref<hal::usb::interrupt_out_endpoint>::
+    unsafe_assume_static(usb_interrupt_endpoints()->out);
 }
 
 hal::static_ref<hal::serial> console()

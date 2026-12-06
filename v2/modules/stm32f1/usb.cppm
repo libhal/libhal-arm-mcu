@@ -17,199 +17,252 @@ export module hal.arm_mcu.stm32f1:usb;
 import std;
 
 import hal;
-import hal.util;
-
-import :constants;
-import :pin;
 
 namespace hal::stm32f1 {
-
 /**
- * @brief USB interrupt endpoint pair returned from
- * `usb::acquire_interrupt_endpoint()`
+ * @brief STM32F1 USB device peripheral, and its control endpoint
  *
- * Both endpoints share the same logical endpoint number (one direction
- * each), as required by the STM32F1's USB peripheral.
+ * Owns the USB peripheral and keeps it powered for as long as it lives. It is
+ * the `hal::usb::control_endpoint` (endpoint 0). The other endpoints come in
+ * IN/OUT pairs, `usb::bulk_endpoints` and `usb::interrupt_endpoints`,
+ * constructed from a `usb` and kept no longer than it.
+ *
+ * The peripheral has 8 endpoint numbers. Endpoint 0 is the control endpoint,
+ * so up to 7 pairs can exist at once. Each pair takes one number, and both of
+ * its halves share it, because the hardware gives the IN and OUT halves of a
+ * number the same transfer type.
+ *
+ * Packets live in the peripheral's 512 bytes of packet memory. The table that
+ * points into it takes 64 bytes and the control endpoint 128 (64 each way),
+ * which leaves 320 bytes for the pairs. A pair takes twice its packet size.
+ *
+ * A write fills the endpoint's packet memory and sends a packet each time it
+ * fills up. Writing nothing (`write({}, time_limit)`) sends what is left, or a
+ * zero length packet if nothing is.
+ *
+ * On the STM32F103, USB and CAN1 share their packet memory and can't run at
+ * the same time, so the driver also claims CAN1.
+ *
+ * @warning Ported from v1 but not yet tested on hardware.
+ *
+ * The D+ pull-up resistor that tells the host a device is present is not part
+ * of this peripheral. Boards either fit one or drive one from a GPIO.
+ *
+ * Usage, a CDC serial port with libhal-usb's enumerator:
+ *
+ * ```cpp
+ * static hal::stm32f1::usb usb1;
+ * static hal::stm32f1::usb::bulk_endpoints data(usb1);
+ * static hal::stm32f1::usb::interrupt_endpoints status(usb1);
+ *
+ * // usb_cdc_serial is the application's hal::usb::interface
+ * static usb_cdc_serial serial(data.in, data.out, status.in);
+ * static hal::usb::inplace_enumerator enumerator(usb1, device_info, serial);
+ * while (true) {
+ *   enumerator.poll();
+ * }
+ * ```
  */
-export struct usb_interrupt_endpoint_pair
-{
-  /// The OUT (host-to-device) half of this endpoint pair
-  hal::ptr<hal::usb::interrupt_out_endpoint> out;
-  /// The IN (device-to-host) half of this endpoint pair
-  hal::ptr<hal::usb::interrupt_in_endpoint> in;
-};
-
-/**
- * @brief USB bulk endpoint pair returned from `usb::acquire_bulk_endpoint()`
- *
- * Both endpoints share the same logical endpoint number (one direction
- * each), as required by the STM32F1's USB peripheral.
- */
-export struct usb_bulk_endpoint_pair
-{
-  /// The OUT (host-to-device) half of this endpoint pair
-  hal::ptr<hal::usb::bulk_out_endpoint> out;
-  /// The IN (device-to-host) half of this endpoint pair
-  hal::ptr<hal::usb::bulk_in_endpoint> in;
-};
-
-/**
- * @brief STM32F1 USB device-controller peripheral manager
- *
- * Owns the STM32F1's USB register bank and its 512-byte packet memory area
- * (PMA), vending the control endpoint plus interrupt/bulk endpoint pairs.
- * The STM32F1's USB peripheral physically shares its packet memory with
- * CAN1, so only one of `hal::stm32f1::usb` or `hal::stm32f1::can` may be
- * powered on at a time.
- *
- * Every endpoint is fixed at 16 bytes (RM0008's example configuration); the
- * peripheral supports at most `endpoint_count` (8) logical endpoints,
- * including endpoint 0 which is always reserved for the control endpoint.
- */
-export class usb
-  : public hal::pimpl<usb>
-  , public mem::enable_strong_from_this<usb>
+export class usb final : public hal::usb::control_endpoint
 {
 public:
-  struct impl;
+  template<class In, class Out>
+  class endpoints;
 
-  /// Number of logical endpoints supported by the STM32F1 USB peripheral,
-  /// including endpoint 0 (the control endpoint).
-  static constexpr hal::u8 endpoint_count = 8;
+  /// An IN/OUT pair of bulk endpoints
+  using bulk_endpoints =
+    endpoints<hal::usb::bulk_in_endpoint, hal::usb::bulk_out_endpoint>;
+  /// An IN/OUT pair of interrupt endpoints
+  using interrupt_endpoints = endpoints<hal::usb::interrupt_in_endpoint,
+                                        hal::usb::interrupt_out_endpoint>;
 
-  /**
-   * @brief Acquire a USB peripheral manager
-   *
-   * Powers on the USB peripheral and performs its power-up sequence
-   * (RM0008's PDWN/FRES timed transition), which requires suspending for a
-   * few fixed settle-time delays — hence this factory is a coroutine rather
-   * than a synchronous call.
-   *
-   * @param p_context - async context for coroutine suspension and resumption
-   * @param p_allocator - allocator used to allocate the memory for the
-   * object. Resources later acquired from this manager (control/interrupt/
-   * bulk endpoints) are allocated from this same allocator via
-   * `memory_resource()`.
-   * @return hal::future_ptr<usb> - completes with the USB peripheral manager
-   * @throws hal::operation_not_supported - if the USB peripheral's input
-   * clock is not exactly 48 MHz.
-   * @throws hal::device_or_resource_busy - if USB or CAN1 is already powered
-   * on and managed elsewhere (they share the same packet memory).
-   */
-  [[nodiscard]] static hal::future_ptr<usb> create(async::context& p_context,
-                                                   hal::allocator p_allocator);
+  /// The most bytes one packet of an endpoint carries
+  enum class packet_size : u8
+  {
+    bytes8 = 8,
+    bytes16 = 16,
+    bytes32 = 32,
+    bytes64 = 64,
+  };
+
+  /// How many endpoint numbers the peripheral has, including the control
+  /// endpoint's
+  static constexpr u8 endpoint_count = 8;
 
   /**
-   * @brief Acquire the control endpoint (endpoint 0)
+   * @brief Claim the USB peripheral and power it on
    *
-   * @return hal::ptr<hal::usb::control_endpoint> - type erased control
-   * endpoint
+   * It starts with the device function enabled at address 0, ready for the
+   * host's bus reset.
+   *
+   * @throws hal::device_or_resource_busy - if another driver has claimed USB,
+   * CAN1 (which shares USB's memory), PA11 or PA12
+   * @throws hal::operation_not_supported - if the USB clock isn't 48 MHz
    */
-  [[nodiscard]] hal::ptr<hal::usb::control_endpoint> acquire_control_endpoint();
-
-  /**
-   * @brief Acquire an interrupt endpoint pair
-   *
-   * Claims the next unused logical endpoint number for both directions.
-   *
-   * @return usb_interrupt_endpoint_pair - IN and OUT interrupt endpoints
-   * sharing one logical endpoint number
-   * @throws hal::resource_unavailable_try_again - if every logical endpoint
-   * number has already been claimed
-   */
-  [[nodiscard]] usb_interrupt_endpoint_pair acquire_interrupt_endpoint();
-
-  /**
-   * @brief Acquire a bulk endpoint pair
-   *
-   * Claims the next unused logical endpoint number for both directions.
-   *
-   * @return usb_bulk_endpoint_pair - IN and OUT bulk endpoints sharing one
-   * logical endpoint number
-   * @throws hal::resource_unavailable_try_again - if every logical endpoint
-   * number has already been claimed
-   */
-  [[nodiscard]] usb_bulk_endpoint_pair acquire_bulk_endpoint();
-
-  /**
-   * @private
-   * @brief Write data to an IN endpoint, suspending until each 16-byte chunk
-   * has been transmitted
-   *
-   * Called by the endpoint resource types acquired from this manager.
-   */
-  [[nodiscard]] async::future<void> write(
-    async::context& p_context,
-    hal::u8 p_endpoint,
-    mem::scatter_span<hal::byte const> p_data);
-
-  /**
-   * @private
-   * @brief Suspend until data becomes available on an OUT endpoint
-   *
-   * Called by the endpoint resource types acquired from this manager. Only
-   * a single waiting context is supported per endpoint.
-   */
-  [[nodiscard]] async::future<void> wait_for_receive(async::context& p_context,
-                                                     hal::u8 p_endpoint);
-
-  /**
-   * @private
-   * @brief Suspend until the next bus-level event occurs
-   *
-   * Called by the control endpoint resource acquired from this manager.
-   * Only a single waiting context is supported.
-   */
-  [[nodiscard]] async::future<hal::usb::bus_event> wait_for_bus_event(
-    async::context& p_context);
-
-  /**
-   * @private
-   * @brief Claim the next unused logical endpoint number
-   *
-   * Called by `acquire_interrupt_endpoint()`/`acquire_bulk_endpoint()`.
-   *
-   * @throws hal::resource_unavailable_try_again - if every logical endpoint
-   * number has already been claimed
-   */
-  [[nodiscard]] hal::u8 allocate_endpoint_number();
-
-  /**
-   * @private
-   * @brief Grant or revoke remote wakeup permission
-   */
-  void remote_wakeup_enable(bool p_enabled);
-
-  /**
-   * @private
-   * @brief Query the current remote wakeup permission
-   */
-  [[nodiscard]] bool remote_wakeup_granted();
-
-  /**
-   * @private
-   * @brief Query whether the last endpoint-0 packet was a SETUP packet
-   *
-   * Called by the control endpoint resource acquired from this manager.
-   */
-  [[nodiscard]] bool setup_packet_pending();
-
-  /**
-   * @private
-   * @brief Clear the setup-packet flag once its 8 bytes have been consumed
-   *
-   * Called by the control endpoint resource acquired from this manager.
-   */
-  void clear_setup_packet_flag();
-
-  /// @private
-  usb(private_key, hal::allocator p_allocator);
+  usb();
 
   usb(usb const&) = delete;
   usb& operator=(usb const&) = delete;
   usb(usb&&) = delete;
   usb& operator=(usb&&) = delete;
 
+  /// Disable USB's interrupts, power it off and release its claims
   ~usb();
+
+private:
+  [[nodiscard]] hal::usb::endpoint_info driver_info() const override;
+  void driver_stall(bool p_should_stall) override;
+  void driver_reset() override;
+  void driver_connect(bool p_should_connect) override;
+  void driver_set_address(u8 p_address) override;
+  void driver_write(mem::scatter_span<byte const> p_data,
+                    time_duration p_time_limit) override;
+  usize driver_read(mem::scatter_span<byte> p_buffer) override;
+  void driver_on_bus_event(hal::usb::bus_event_callback& p_callback) override;
+  void driver_clear_bus_event() noexcept override;
+  void driver_remote_wakeup_enable(bool p_enabled) override;
+  bool driver_remote_wakeup_granted() override;
+  void driver_acknowledge_sleep(bool p_acknowledge) override;
+  hal::usb::lpm_support driver_supports_lpm() override;
+
+  static void interrupt_handler();
+
+  void handle_bus_reset() noexcept;
+  void configure_endpoint(u8 p_endpoint) noexcept;
+  u8 claim_endpoint(u8 p_type, packet_size p_size);
+  void release_endpoint(u8 p_endpoint) noexcept;
+  void write(u8 p_endpoint,
+             mem::scatter_span<byte const> p_data,
+             time_duration p_time_limit);
+  /// Send the endpoint's packet. Return false if the host didn't take it in
+  /// time.
+  [[nodiscard]] bool transmit(u8 p_endpoint, time_duration p_time_limit);
+  usize read(u8 p_endpoint, mem::scatter_span<byte> p_buffer);
+
+  std::array<hal::notifier, endpoint_count> m_transmit_notifiers{};
+  std::array<hal::usb::receive_callback* volatile, endpoint_count>
+    m_receive_callbacks{};
+  hal::usb::bus_event_callback* volatile m_bus_event_callback = nullptr;
+  /// Packet size of each claimed endpoint, 0 if the number is free. The
+  /// buffer table in packet memory holds where each endpoint's packets are.
+  std::array<u8, endpoint_count> m_packet_sizes{};
+  /// Transfer type of each claimed endpoint, as the EPnR EP_TYPE field
+  std::array<u8, endpoint_count> m_types{};
+  /// Bytes of each endpoint's current received packet already read
+  std::array<u8, endpoint_count> m_bytes_read{};
+  /// Whether the host allows the device to wake it from suspend
+  bool m_remote_wakeup = false;
+};
+
+/**
+ * @brief An IN/OUT endpoint pair of one transfer type
+ *
+ * Claims a free endpoint number of a `usb`, which must outlive it, and packet
+ * memory for both halves. `in` sends to the host and `out` receives from it.
+ * The pair can't be moved, so build it where it will live.
+ *
+ * ```cpp
+ * static hal::stm32f1::usb usb1;
+ * static hal::stm32f1::usb::bulk_endpoints data(usb1);
+ * hal::usb::bulk_in_endpoint& to_host = data.in;
+ * hal::usb::bulk_out_endpoint& from_host = data.out;
+ * ```
+ *
+ * @tparam In - the IN interface: `hal::usb::bulk_in_endpoint` or
+ * `hal::usb::interrupt_in_endpoint`
+ * @tparam Out - the OUT interface of the same transfer type
+ */
+template<class In, class Out>
+class usb::endpoints
+{
+  static_assert(
+    (std::is_same_v<In, hal::usb::bulk_in_endpoint> and
+     std::is_same_v<Out, hal::usb::bulk_out_endpoint>) or
+      (std::is_same_v<In, hal::usb::interrupt_in_endpoint> and
+       std::is_same_v<Out, hal::usb::interrupt_out_endpoint>),
+    "In and Out must be the IN and OUT interfaces of one transfer type: "
+    "bulk_in_endpoint with bulk_out_endpoint, or interrupt_in_endpoint with "
+    "interrupt_out_endpoint");
+
+public:
+  /// The IN half, which sends to the host
+  class in_endpoint final : public In
+  {
+  public:
+    in_endpoint(in_endpoint const&) = delete;
+    in_endpoint& operator=(in_endpoint const&) = delete;
+    in_endpoint(in_endpoint&&) = delete;
+    in_endpoint& operator=(in_endpoint&&) = delete;
+    ~in_endpoint() = default;
+
+  private:
+    friend class endpoints;
+    explicit in_endpoint(endpoints& p_pair);
+
+    [[nodiscard]] hal::usb::endpoint_info driver_info() const override;
+    void driver_stall(bool p_should_stall) override;
+    void driver_reset() override;
+    void driver_write(mem::scatter_span<byte const> p_data,
+                      time_duration p_time_limit) override;
+
+    endpoints* m_pair;
+  };
+
+  /// The OUT half, which receives from the host
+  class out_endpoint final : public Out
+  {
+  public:
+    out_endpoint(out_endpoint const&) = delete;
+    out_endpoint& operator=(out_endpoint const&) = delete;
+    out_endpoint(out_endpoint&&) = delete;
+    out_endpoint& operator=(out_endpoint&&) = delete;
+    ~out_endpoint() = default;
+
+  private:
+    friend class endpoints;
+    explicit out_endpoint(endpoints& p_pair);
+
+    [[nodiscard]] hal::usb::endpoint_info driver_info() const override;
+    void driver_stall(bool p_should_stall) override;
+    void driver_reset() override;
+    void driver_on_receive(hal::usb::receive_callback& p_callback) override;
+    void driver_clear_receive() noexcept override;
+    usize driver_read(mem::scatter_span<byte> p_buffer) override;
+
+    endpoints* m_pair;
+  };
+
+  /// 64 bytes for bulk pairs, 16 for interrupt pairs
+  static constexpr packet_size default_packet_size =
+    std::is_base_of_v<hal::usb::bulk_in_endpoint, In> ? packet_size::bytes64
+                                                      : packet_size::bytes16;
+
+  /**
+   * @brief Claim a free endpoint number and packet memory for both halves
+   *
+   * @param p_usb - the USB driver to claim from
+   * @param p_packet_size - the most bytes one packet carries, each way
+   * @throws hal::device_or_resource_busy - if all 7 endpoint numbers are in
+   * use, or not enough packet memory is free
+   */
+  explicit endpoints(hal::ref<usb> p_usb [[clang::lifetimebound]],
+                     packet_size p_packet_size = default_packet_size);
+
+  endpoints(endpoints const&) = delete;
+  endpoints& operator=(endpoints const&) = delete;
+  endpoints(endpoints&&) = delete;
+  endpoints& operator=(endpoints&&) = delete;
+
+  /// Disable both halves and hand the number and memory back to the driver
+  ~endpoints();
+
+  /// The IN half, which sends to the host
+  in_endpoint in;
+  /// The OUT half, which receives from the host
+  out_endpoint out;
+
+private:
+  hal::ref<usb> m_usb;
+  u8 m_number;
 };
 }  // namespace hal::stm32f1

@@ -14,9 +14,8 @@ export import :independent_watchdog;
 export import :adc;
 export import :spi;
 export import :i2c;
-// Left out until they are ported (see CMakeLists.txt)
 export import :can;
 export import :timer;
 export import :pwm;
 export import :quadrature_encoder;
-// export import :usb;
+export import :usb;

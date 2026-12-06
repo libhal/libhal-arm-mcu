@@ -186,10 +186,10 @@ hal::static_ref<hal::can_id_filter> can_identifier_filter()
 
 hal::static_ref<hal::serial> console()
 {
-  static hal::stm32f1::usart usart1(hal::stm32f1::peripheral::usart1);
   static std::array<hal::byte, 128> receive_buffer{};
-  static auto serial = usart1.acquire_serial(receive_buffer);
-  return serial;
+  static hal::stm32f1::usart usart1(hal::stm32f1::peripheral::usart1,
+                                    receive_buffer);
+  return usart1;
 }
 
 hal::static_ref<hal::adc16> adc()
@@ -197,7 +197,7 @@ hal::static_ref<hal::adc16> adc()
   static hal::no_op_lock single_context;
   static hal::stm32f1::adc adc1(
     hal::stm32f1::peripheral::adc1, *clock(), single_context);
-  static auto channel = adc1.acquire_channel(hal::stm32f1::adc_pins::pb0);
+  static hal::stm32f1::adc::channel channel(adc1, hal::stm32f1::adc_pins::pb0);
   return channel;
 }
 

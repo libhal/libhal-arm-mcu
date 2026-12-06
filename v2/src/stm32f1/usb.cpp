@@ -269,6 +269,12 @@ usb::usb()
   claim_pin(pa11);
   claim_pin(pa12);
 
+  // Boards with a fixed pull-up on D+ never tell the host when this chip
+  // resets, so the host keeps the old enumeration and never sends a bus reset.
+  // Hold D+ low long enough for the host to see a detach (USB 2.0 section
+  // 7.1.7.3), then hand the pins to the USB peripheral.
+  configure_pin(pa12, push_pull_gpio_output);
+  hal::sleep_for(10ms);
   configure_pin(pa11, push_pull_alternative_output);
   configure_pin(pa12, push_pull_alternative_output);
   power_on(peripheral::usb);

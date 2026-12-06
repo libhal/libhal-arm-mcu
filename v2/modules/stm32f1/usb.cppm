@@ -175,6 +175,15 @@ private:
 template<class In, class Out>
 class usb::endpoints
 {
+  static_assert(
+    (std::is_same_v<In, hal::usb::bulk_in_endpoint> and
+     std::is_same_v<Out, hal::usb::bulk_out_endpoint>) or
+      (std::is_same_v<In, hal::usb::interrupt_in_endpoint> and
+       std::is_same_v<Out, hal::usb::interrupt_out_endpoint>),
+    "In and Out must be the IN and OUT interfaces of one transfer type: "
+    "bulk_in_endpoint with bulk_out_endpoint, or interrupt_in_endpoint with "
+    "interrupt_out_endpoint");
+
 public:
   /// The IN half, which sends to the host
   class in_endpoint final : public In

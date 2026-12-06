@@ -100,5 +100,7 @@ foreach(demo IN LISTS DEMOS)
     endif()
 endforeach()
 
-# The usb demo uses libhal-usb's enumerator. usb_cdc_raw enumerates by hand.
+# The usb demo uses libhal-usb's enumerator. usb_cdc_raw enumerates by hand and
+# uses only libhal-usb's write helpers.
 target_link_libraries(usb PUBLIC libhal::usb)
+target_link_libraries(usb_cdc_raw PUBLIC libhal::usb)

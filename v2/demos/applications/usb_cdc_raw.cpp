@@ -18,23 +18,12 @@ import std;
 
 import hal;
 import hal.util;
+import hal.usb;
 
 namespace {
-// Writes `p_data` to an IN-capable endpoint (control or in_endpoint derived)
-// and finishes the transfer with a flush (empty write), matching the
-// two-step "fill then flush" contract documented on `hal::usb::in_endpoint::
-// write()`. This demo doesn't use libhal-usb, whose write_and_flush() does the
-// same.
 // The host asks for a control transfer's data right after the request, so a
 // control write only waits this long if the host stopped asking
 constexpr auto control_time_limit = std::chrono::milliseconds(50);
-
-template<typename Endpoint>
-void write_and_flush(Endpoint& p_endpoint, std::span<hal::byte const> p_data)
-{
-  p_endpoint.write({ p_data }, control_time_limit);
-  p_endpoint.write({}, control_time_limit);
-}
 
 void write_string_descriptor(hal::usb::control_endpoint& p_control_endpoint,
                              hal::u8 p_descriptor_index,
@@ -56,17 +45,18 @@ void write_string_descriptor(hal::usb::control_endpoint& p_control_endpoint,
   };
 
   auto const header_write_length = std::min(header.size(), p_length);
-  p_control_endpoint.write({ std::span(header).first(header_write_length) },
-                           control_time_limit);
+  hal::usb::write(p_control_endpoint,
+                  std::span(header).first(header_write_length),
+                  control_time_limit);
   p_length -= header_write_length;
 
   auto const string_write_length = std::min(str_span.size(), p_length);
   if (string_write_length > 0) {
-    p_control_endpoint.write(
-      { std::span<hal::byte const>(
-        reinterpret_cast<hal::byte const*>(str_span.data()),
-        string_write_length) },
-      control_time_limit);
+    hal::usb::write(p_control_endpoint,
+                    std::span<hal::byte const>(
+                      reinterpret_cast<hal::byte const*>(str_span.data()),
+                      string_write_length),
+                    control_time_limit);
   }
 
   p_control_endpoint.write({}, control_time_limit);
@@ -292,19 +282,25 @@ void application()
         hal::u8 const descriptor_type = buffer[3];
         switch (descriptor_type) {
           case 0x01:  // Device Descriptor
-            write_and_flush(*control_endpoint,
-                            std::span(device_descriptor).first(w_length));
+            hal::usb::write_and_flush(
+              *control_endpoint,
+              std::span(device_descriptor).first(w_length),
+              control_time_limit);
             break;
           case 0x02:  // Configuration Descriptor
-            write_and_flush(*control_endpoint,
-                            std::span(config_descriptor).first(w_length));
+            hal::usb::write_and_flush(
+              *control_endpoint,
+              std::span(config_descriptor).first(w_length),
+              control_time_limit);
             break;
           case 0x03:  // String Descriptor
             if (descriptor_index == 0) {
               auto const length =
                 std::min<hal::usize>(lang_descriptor.size(), w_length);
-              write_and_flush(*control_endpoint,
-                              std::span(lang_descriptor).first(length));
+              hal::usb::write_and_flush(
+                *control_endpoint,
+                std::span(lang_descriptor).first(length),
+                control_time_limit);
             } else {
               write_string_descriptor(
                 *control_endpoint, descriptor_index, w_length, strings);
@@ -320,7 +316,9 @@ void application()
       switch (b_request) {
         case cdc_get_line_coding:
           if (bm_request_type == 0xA1) {
-            write_and_flush(*control_endpoint, line_coding);
+            hal::usb::write_and_flush(*control_endpoint,
+                                      std::span<hal::byte const>(line_coding),
+                                      control_time_limit);
           }
           break;
         case cdc_set_line_coding:
@@ -377,7 +375,9 @@ void application()
           std::array<hal::byte, 2> const status{
             static_cast<hal::byte>(selected_info.stalled), 0
           };
-          write_and_flush(*control_endpoint, status);
+          hal::usb::write_and_flush(*control_endpoint,
+                                    std::span<hal::byte const>(status),
+                                    control_time_limit);
           break;
         }
         case clear_feature:

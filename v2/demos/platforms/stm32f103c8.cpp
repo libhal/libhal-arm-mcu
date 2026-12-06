@@ -193,17 +193,14 @@ hal::static_ref<hal::stm32f1::usb> usb_device()
   return usb1;
 }
 
-// The endpoint resources below reach a half of a static pair through these
-// functions, which a static_ref's consteval constructor can't follow. The
-// pairs are function-local statics that live for the whole program, so
-// unsafe_assume_static() is safe.
-hal::stm32f1::usb::bulk_endpoints& usb_bulk_endpoints()
+hal::static_ref<hal::stm32f1::usb::bulk_endpoints> usb_bulk_endpoints()
 {
   static hal::stm32f1::usb::bulk_endpoints endpoints(usb_device());
   return endpoints;
 }
 
-hal::stm32f1::usb::interrupt_endpoints& usb_interrupt_endpoints()
+hal::static_ref<hal::stm32f1::usb::interrupt_endpoints>
+usb_interrupt_endpoints()
 {
   static hal::stm32f1::usb::interrupt_endpoints endpoints(usb_device());
   return endpoints;
@@ -215,28 +212,31 @@ hal::static_ref<hal::usb::control_endpoint> usb_control_endpoint()
   return usb_device();
 }
 
+// A static_ref can't be built from a member of the object another static_ref
+// refers to, so the halves below use unsafe_assume_static(). Each half is a
+// member of a pair that is itself a proven static, so it is static too.
 hal::static_ref<hal::usb::bulk_in_endpoint> usb_bulk_in_endpoint()
 {
   return hal::static_ref<hal::usb::bulk_in_endpoint>::unsafe_assume_static(
-    usb_bulk_endpoints().in);
+    usb_bulk_endpoints()->in);
 }
 
 hal::static_ref<hal::usb::bulk_out_endpoint> usb_bulk_out_endpoint()
 {
   return hal::static_ref<hal::usb::bulk_out_endpoint>::unsafe_assume_static(
-    usb_bulk_endpoints().out);
+    usb_bulk_endpoints()->out);
 }
 
 hal::static_ref<hal::usb::interrupt_in_endpoint> usb_interrupt_in_endpoint()
 {
   return hal::static_ref<hal::usb::interrupt_in_endpoint>::unsafe_assume_static(
-    usb_interrupt_endpoints().in);
+    usb_interrupt_endpoints()->in);
 }
 
 hal::static_ref<hal::usb::interrupt_out_endpoint> usb_interrupt_out_endpoint()
 {
   return hal::static_ref<hal::usb::interrupt_out_endpoint>::
-    unsafe_assume_static(usb_interrupt_endpoints().out);
+    unsafe_assume_static(usb_interrupt_endpoints()->out);
 }
 
 hal::static_ref<hal::serial> console()

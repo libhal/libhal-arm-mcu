@@ -212,31 +212,26 @@ hal::static_ref<hal::usb::control_endpoint> usb_control_endpoint()
   return usb_device();
 }
 
-// A static_ref can't be built from a member of the object another static_ref
-// refers to, so the halves below use unsafe_assume_static(). Each half is a
-// member of a pair that is itself a proven static, so it is static too.
 hal::static_ref<hal::usb::bulk_in_endpoint> usb_bulk_in_endpoint()
 {
-  return hal::static_ref<hal::usb::bulk_in_endpoint>::unsafe_assume_static(
-    usb_bulk_endpoints()->in);
+  return usb_bulk_endpoints().member(&hal::stm32f1::usb::bulk_endpoints::in);
 }
 
 hal::static_ref<hal::usb::bulk_out_endpoint> usb_bulk_out_endpoint()
 {
-  return hal::static_ref<hal::usb::bulk_out_endpoint>::unsafe_assume_static(
-    usb_bulk_endpoints()->out);
+  return usb_bulk_endpoints().member(&hal::stm32f1::usb::bulk_endpoints::out);
 }
 
 hal::static_ref<hal::usb::interrupt_in_endpoint> usb_interrupt_in_endpoint()
 {
-  return hal::static_ref<hal::usb::interrupt_in_endpoint>::unsafe_assume_static(
-    usb_interrupt_endpoints()->in);
+  return usb_interrupt_endpoints().member(
+    &hal::stm32f1::usb::interrupt_endpoints::in);
 }
 
 hal::static_ref<hal::usb::interrupt_out_endpoint> usb_interrupt_out_endpoint()
 {
-  return hal::static_ref<hal::usb::interrupt_out_endpoint>::
-    unsafe_assume_static(usb_interrupt_endpoints()->out);
+  return usb_interrupt_endpoints().member(
+    &hal::stm32f1::usb::interrupt_endpoints::out);
 }
 
 hal::static_ref<hal::serial> console()

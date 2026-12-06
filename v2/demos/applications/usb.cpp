@@ -121,8 +121,8 @@ public:
 
   void write(mem::scatter_span<hal::byte const> p_data)
   {
-    // DTR is not required: many terminals clear it so that boards wired for
-    // auto-reset don't reset. A timed out write marks the port closed instead.
+    // A write that timed out marks the port closed, so later writes don't
+    // each wait out the time limit
     if (not m_port_connected) {
       return;
     }

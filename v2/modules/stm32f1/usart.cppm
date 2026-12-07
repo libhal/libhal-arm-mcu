@@ -87,6 +87,18 @@ public:
   ~usart();
 
 private:
+  /// The pins, DMA request, and registers of one USART peripheral
+  struct resources;
+
+  /// @throws hal::operation_not_supported - if `p_id` is not `usart1`,
+  /// `usart2`, or `usart3`.
+  static resources const& resources_for(peripheral p_id);
+
+  usart(peripheral p_id,
+        resources const& p_resources,
+        std::span<hal::byte> p_buffer,
+        hal::serial::settings const& p_settings);
+
   void driver_configure(hal::serial::settings const& p_settings) override;
   void driver_write(mem::scatter_span<hal::byte const> p_data) override;
   hal::circular_span<hal::byte const> driver_receive_buffer() override;

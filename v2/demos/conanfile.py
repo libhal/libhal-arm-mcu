@@ -45,6 +45,7 @@ class demos(ConanFile):
         self.requires("libhal-util/[>=6.0.0-alpha.17 <7, include_prerelease]")
         # For the usb demo's enumerator
         self.requires("libhal-usb/[>=0.0.3 <0.1]")
+        self.requires("libexcept/[>=0.1.14 <0.2]")
 
     def generate(self):
         tc = CMakeToolchain(self)

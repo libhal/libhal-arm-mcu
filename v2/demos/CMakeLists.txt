@@ -21,6 +21,7 @@ find_package(libhal REQUIRED)
 find_package(libhal-util REQUIRED)
 find_package(libhal-arm-mcu REQUIRED)
 find_package(libhal-usb REQUIRED)
+find_package(libexcept REQUIRED)
 
 libhal_project_init()
 
@@ -53,6 +54,7 @@ target_link_libraries(startup_code PUBLIC
     libhal::libhal
     libhal::util
     libhal::arm-mcu
+    libexcept::libexcept
 )
 target_compile_features(startup_code PUBLIC cxx_std_23)
 libhal_apply_compile_options(startup_code)

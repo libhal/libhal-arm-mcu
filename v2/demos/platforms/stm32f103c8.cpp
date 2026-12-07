@@ -72,9 +72,9 @@ hal::static_ref<memory_copier> copier()
 
 hal::static_ref<hal::steady_clock> clock()
 {
-  // Not the DWT cycle counter: on the STM32F103 it only counts at full speed
-  // while a debugger keeps the debug domain powered.
-  return wide_timer_clock();
+  static hal::cortex_m::dwt_counter counter(
+    hal::stm32f1::frequency(hal::stm32f1::peripheral::cpu));
+  return counter;
 }
 
 hal::static_ref<hal::timed_interrupt> timer()

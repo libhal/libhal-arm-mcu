@@ -58,6 +58,10 @@ target_link_libraries(startup_code PUBLIC
 )
 target_compile_features(startup_code PUBLIC cxx_std_23)
 libhal_apply_compile_options(startup_code)
+# The demos run on one thread with no RTOS, so function-local statics don't
+# need the C++ runtime's thread-safe guards (__cxa_guard_acquire() and
+# friends). PUBLIC, so every demo gets the flag too.
+target_compile_options(startup_code PUBLIC -fno-threadsafe-statics)
 
 set(DEMOS
     adc

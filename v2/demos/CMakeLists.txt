@@ -76,6 +76,8 @@ set(DEMOS
     timer_clock
     uart
     usb
+    usb_echo
+    usb_bridge
 )
 
 foreach(demo IN LISTS DEMOS)
@@ -103,3 +105,5 @@ endforeach()
 
 # The usb demo uses libhal-usb's enumerator
 target_link_libraries(usb PUBLIC libhal::usb)
+target_link_libraries(usb_echo PUBLIC libhal::usb)
+target_link_libraries(usb_bridge PUBLIC libhal::usb)

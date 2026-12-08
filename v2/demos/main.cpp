@@ -23,28 +23,31 @@ namespace {
 /**
  * @brief Blink the status LED forever: two short blinks, then a pause
  *
- * Busy-waits on the steady clock, since interrupts may not work anymore.
+ * Busy-waits on the steady clock, since interrupts may not work anymore. Waits
+ * count clock ticks in tenths of a second, which takes one 32-bit division
+ * instead of converting each duration to ticks.
  */
 [[noreturn]] void terminate_handler() noexcept
 {
+  // How long each step lasts, in tenths of a second. The LED turns on for the
+  // first step and toggles at each one after it.
+  constexpr std::array<hal::u32, 4> step_tenths = { 1, 1, 1, 10 };
+
   auto led = resources::status_led();
   auto clock = resources::clock();
-  auto const wait = [&clock](hal::time_duration p_duration) {
-    auto const deadline = hal::future_deadline(*clock, p_duration);
-    while (clock->uptime() < deadline) {
-    }
-  };
+  hal::u64 const tenth_of_a_second =
+    clock->frequency().numerical_value_in(hal::hertz::unit) / 10;
 
+  bool on = true;
   while (true) {
-    using namespace std::chrono_literals;
-    led->level(true);
-    wait(100ms);
-    led->level(false);
-    wait(100ms);
-    led->level(true);
-    wait(100ms);
-    led->level(false);
-    wait(1s);
+    for (auto const tenths : step_tenths) {
+      led->level(on);
+      on = not on;
+      auto const start = clock->uptime();
+      auto const ticks = tenths * tenth_of_a_second;
+      while ((clock->uptime() - start) < ticks) {
+      }
+    }
   }
 }
 }  // namespace

@@ -277,6 +277,8 @@ void initialize_platform()
 
   // Set the MCU to its maximum clock speed: the 8 MHz crystal times 9 gives
   // 72 MHz. The USB peripheral needs exactly 48 MHz, which is 72 MHz / 1.5.
+  constexpr bool bench_full_speed = true;
+  if constexpr (bench_full_speed) {
   hal::stm32f1::configure_clocks(hal::stm32f1::clock_tree{
     .high_speed_external = 8 * mp_units::si::unit_symbols::MHz,
     .pll = {
@@ -304,6 +306,8 @@ void initialize_platform()
 
   hal::stm32f1::activate_mco_pa8(
     hal::stm32f1::mco_source::pll_clock_divided_by_2);
+
+  }
 
   hal::stm32f1::release_jtag_pins();
 

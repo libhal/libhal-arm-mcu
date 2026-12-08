@@ -38,14 +38,30 @@ extern "C"
     hal::cortex_m::default_handler;
 #endif
 
+  // The GNU attribute form, because the C library may have declared _exit()
+  // already, and [[noreturn]] must appear on a function's first declaration.
   // NOLINTNEXTLINE(readability-identifier-naming,bugprone-reserved-identifier)
-  void __attribute__((weak)) _exit(int)
+  void __attribute__((weak, noreturn)) _exit(int)
   {
     // Empty: Clang deletes an infinite loop whose body has statements but
     // no side effects, such as `continue;`.
     while (true) {
     }
   }
+
+#if defined(__ARM_ARCH_PROFILE) && (__ARM_ARCH_PROFILE == 'M')
+  // The C library's abort() raises SIGABRT, which links its signal handler
+  // table and raise(), about 160 B of flash and 136 B of RAM. Nothing on a
+  // microcontroller handles signals, so this ends the program the way the
+  // default SIGABRT action does: with _exit(), and the code a shell reports
+  // for SIGABRT (128 + 6). The C++ runtime calls abort() when a terminate
+  // handler returns.
+  void __attribute__((weak, noreturn)) abort()
+  {
+    constexpr int sigabrt_exit_code = 134;
+    _exit(sigabrt_exit_code);
+  }
+#endif
 
   // NOLINTNEXTLINE(readability-identifier-naming,bugprone-reserved-identifier)
   std::terminate_handler __wrap__ZSt13set_terminatePFvvE(

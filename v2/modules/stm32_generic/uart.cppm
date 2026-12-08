@@ -76,17 +76,21 @@ constexpr auto control_settings3 = hal::bit_value(0UL)
  */
 export [[nodiscard]] u16 compute_usart_brr(hertz p_frequency, hertz p_baud_rate)
 {
-  auto const frequency =
-    static_cast<u64>(p_frequency.numerical_value_in(hal::hertz::unit));
-  auto const baud_rate =
-    static_cast<u64>(p_baud_rate.numerical_value_in(hal::hertz::unit));
+  u32 const frequency = p_frequency.numerical_value_in(hal::hertz::unit);
+  u32 const baud_rate = p_baud_rate.numerical_value_in(hal::hertz::unit);
   if (baud_rate == 0) {
     throw hal::operation_not_supported(nullptr);
   }
 
-  constexpr u64 smallest_brr = 1U << 4U;  // USARTDIV of 1.0
-  constexpr u64 largest_brr = 0xFFFF;
-  auto const brr = (frequency + (baud_rate / 2U)) / baud_rate;
+  constexpr u32 smallest_brr = 1U << 4U;  // USARTDIV of 1.0
+  constexpr u32 largest_brr = 0xFFFF;
+  // frequency / baud_rate, rounded to the nearest, half up. Rounds by the
+  // remainder rather than adding half the baud rate first, which could
+  // overflow 32 bits.
+  auto const quotient = frequency / baud_rate;
+  auto const remainder = frequency % baud_rate;
+  auto const round_up = (remainder >= (baud_rate - (baud_rate / 2U))) ? 1U : 0U;
+  auto const brr = quotient + round_up;
   if (brr < smallest_brr || brr > largest_brr) {
     throw hal::operation_not_supported(nullptr);
   }

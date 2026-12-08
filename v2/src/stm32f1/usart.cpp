@@ -27,68 +27,67 @@ import :clock;
 import :dma;
 
 namespace hal::stm32f1 {
-namespace {
-/// TX/RX pin pair and receive DMA request for a supported USART peripheral
-struct usart_resources
+struct usart::resources
 {
   pin tx;
   pin rx;
   dma_request receive_request;
+  uptr registers;
 };
 
-/// @throws hal::operation_not_supported - if `p_id` is not `usart1`,
-/// `usart2`, or `usart3`.
-uptr peripheral_to_register(peripheral p_id)
+usart::resources const& usart::resources_for(peripheral p_id)
 {
-  // See Chapter 3.3 "Memory" page 50 in RM0008 for these magic numbers
+  // See Chapter 3.3 "Memory" page 50 in RM0008 for the register addresses
+  static constexpr resources usart1{
+    .tx = { .port = 'A', .pin = 9 },
+    .rx = { .port = 'A', .pin = 10 },
+    .receive_request = dma_request::usart1_rx,
+    .registers = 0x4001'3800,
+  };
+  static constexpr resources usart2{
+    .tx = { .port = 'A', .pin = 2 },
+    .rx = { .port = 'A', .pin = 3 },
+    .receive_request = dma_request::usart2_rx,
+    .registers = 0x4000'4400,
+  };
+  static constexpr resources usart3{
+    .tx = { .port = 'B', .pin = 10 },
+    .rx = { .port = 'B', .pin = 11 },
+    .receive_request = dma_request::usart3_rx,
+    .registers = 0x4000'4800,
+  };
   switch (p_id) {
     case peripheral::usart1:
-      return 0x4001'3800;
+      return usart1;
     case peripheral::usart2:
-      return 0x4000'4400;
+      return usart2;
     case peripheral::usart3:
-      return 0x4000'4800;
+      return usart3;
     default:
       throw hal::operation_not_supported(nullptr);
   }
 }
-
-/// @throws hal::operation_not_supported - if `p_id` is not `usart1`,
-/// `usart2`, or `usart3`.
-usart_resources resources_for(peripheral p_id)
-{
-  switch (p_id) {
-    case peripheral::usart1:
-      return { .tx = { .port = 'A', .pin = 9 },
-               .rx = { .port = 'A', .pin = 10 },
-               .receive_request = dma_request::usart1_rx };
-    case peripheral::usart2:
-      return { .tx = { .port = 'A', .pin = 2 },
-               .rx = { .port = 'A', .pin = 3 },
-               .receive_request = dma_request::usart2_rx };
-    case peripheral::usart3:
-      return { .tx = { .port = 'B', .pin = 10 },
-               .rx = { .port = 'B', .pin = 11 },
-               .receive_request = dma_request::usart3_rx };
-    default:
-      throw hal::operation_not_supported(nullptr);
-  }
-}
-
-}  // namespace
 
 usart::usart(peripheral p_id,
              std::span<hal::byte> p_buffer,
              hal::serial::settings const& p_settings)
+  : usart(p_id, resources_for(p_id), p_buffer, p_settings)
+{
+}
+
+usart::usart(peripheral p_id,
+             resources const& p_resources,
+             std::span<hal::byte> p_buffer,
+             hal::serial::settings const& p_settings)
   : m_id(p_id)
-  , m_tx(resources_for(p_id).tx)
-  , m_rx(resources_for(p_id).rx)
+  , m_tx(p_resources.tx)
+  , m_rx(p_resources.rx)
   // Claims the channel first, so its destructor releases it if anything
   // below throws.
-  , m_receive_dma(resources_for(p_id).receive_request)
+  , m_receive_dma(p_resources.receive_request)
   , m_uart(
       // NOLINTNEXTLINE(performance-no-int-to-ptr)
-      reinterpret_cast<void*>(peripheral_to_register(p_id)),
+      reinterpret_cast<void*>(p_resources.registers),
       p_buffer)
 {
   if (p_buffer.size() > max_dma_length) {

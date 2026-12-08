@@ -38,8 +38,10 @@ extern "C"
     hal::cortex_m::default_handler;
 #endif
 
+  // The GNU attribute form, because the C library may have declared _exit()
+  // already, and [[noreturn]] must appear on a function's first declaration.
   // NOLINTNEXTLINE(readability-identifier-naming,bugprone-reserved-identifier)
-  [[noreturn]] void __attribute__((weak)) _exit(int)
+  void __attribute__((weak, noreturn)) _exit(int)
   {
     // Empty: Clang deletes an infinite loop whose body has statements but
     // no side effects, such as `continue;`.
@@ -54,7 +56,7 @@ extern "C"
   // default SIGABRT action does: with _exit(), and the code a shell reports
   // for SIGABRT (128 + 6). The C++ runtime calls abort() when a terminate
   // handler returns.
-  [[noreturn]] void __attribute__((weak)) abort()
+  void __attribute__((weak, noreturn)) abort()
   {
     constexpr int sigabrt_exit_code = 134;
     _exit(sigabrt_exit_code);

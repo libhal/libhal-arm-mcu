@@ -27,3 +27,10 @@ html_logo = str(shared_docs / "_static/logo.png")
 
 # Module interface files contain C++ declarations.
 breathe_domain_by_extension = {"cppm": "cpp"}
+
+extensions = ["breathe", "myst_parser", "sphinx.ext.intersphinx"]
+# Names from libhal, such as base classes and error types, link to its docs.
+# main always exists, while each alpha's docs are removed by the next alpha.
+intersphinx_mapping = {
+    "libhal": ("https://libhal.github.io/api/libhal/main/", None),
+}

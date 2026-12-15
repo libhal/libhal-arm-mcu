@@ -508,6 +508,17 @@ void usb::write(u8 p_endpoint,
   }
   entry.transmit_count = count;
 
+  // Send a full packet now, so that writing nothing next sends the zero length
+  // packet that ends the transfer. The control endpoint keeps it until then:
+  // the host may have asked for exactly this much data, and it never takes a
+  // zero length packet after that.
+  constexpr u8 control_endpoint_number = 0;
+  if ((p_endpoint != control_endpoint_number) and (count == size)) {
+    if (not transmit(p_endpoint, p_time_limit)) {
+      throw hal::timed_out(this, (sent > carried) ? (sent - carried) : 0U);
+    }
+  }
+
   if ((p_data.length() == 0) and not transmit(p_endpoint, p_time_limit)) {
     throw hal::timed_out(this);
   }

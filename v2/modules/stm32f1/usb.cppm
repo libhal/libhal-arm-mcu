@@ -43,8 +43,6 @@ namespace hal::stm32f1 {
  * On the STM32F103, USB and CAN1 share their packet memory and can't run at
  * the same time, so the driver also claims CAN1.
  *
- * @warning Ported from v1 but not yet tested on hardware.
- *
  * The D+ pull-up resistor that tells the host a device is present is not part
  * of this peripheral. Boards either fit one or drive one from a GPIO.
  *

@@ -46,20 +46,24 @@ export struct can_settings
 };
 
 /**
- * @brief STM32F1 bxCAN driver (CAN1), and its transceiver
+ * @brief STM32F1 bxCAN driver (CAN1), and its bus manager
  *
  * Owns CAN1 and keeps it powered for as long as it lives. It is the
- * `hal::can_transceiver`: it sends messages and receives every message the
- * hardware filters accept into the buffer given to the constructor.
+ * `hal::can_bus_manager`: it sets the baud rate and the filter mode, and
+ * reports and recovers from bus-off.
  *
  * The other CAN interfaces are separate classes, constructed from a `can`
- * and kept no longer than it: `can::bus_manager`, `can::interrupt` and the
+ * and kept no longer than it: `can::transceiver`, `can::interrupt` and the
  * filter banks. An application that doesn't construct them doesn't link their
  * code. Each filter bank claims one of the 13 free hardware banks.
  *
- * `send()` places the message in a free transmit mailbox and returns, without
- * waiting for it to go out. If all three mailboxes are full, it sleeps until
- * one frees up.
+ * The filter mode starts as `hal::can_message_acceptance::filtered`, so no
+ * message is received until a filter allows it.
+ *
+ * `baud_rate()` and `bus_on()` put CAN1 in initialization mode, which it
+ * enters once the frame on the bus has ended. If it isn't in that mode within
+ * twice the longest frame plus 1 ms, they throw `hal::timed_out` and change
+ * nothing. Neither waits for CAN1 to rejoin the bus afterwards.
  *
  * On the STM32F103, CAN1 and USB share their packet memory and can't run at
  * the same time, so the driver also claims the USB peripheral.
@@ -70,21 +74,19 @@ export struct can_settings
  *
  * ```cpp
  * static hal::no_op_lock single_context;
- * static std::array<hal::can_message, 16> receive_buffer{};
- * static hal::stm32f1::can can1(
- *   single_context, receive_buffer, { .baud_rate = 500 * kHz });
- * static hal::stm32f1::can::bus_manager bus_manager(can1);
+ * static hal::stm32f1::can can1(single_context, { .baud_rate = 500 * kHz });
  * static hal::stm32f1::can::identifier_filters filters(can1);
+ * static std::array<hal::can_message, 16> receive_buffer{};
+ * static hal::stm32f1::can::transceiver transceiver(can1, receive_buffer);
  *
  * filters[0].allow(0x111);
- * bus_manager.filter_mode(hal::can_message_acceptance::filtered);
- * can1.send({ .id = 0x111, .length = 1, .payload = { 0xAA } });
+ * transceiver.send({ .id = 0x111, .length = 1, .payload = { 0xAA } });
  * ```
  */
-export class can final : public hal::can_transceiver
+export class can final : public hal::can_bus_manager
 {
 public:
-  class bus_manager;
+  class transceiver;
   class interrupt;
   template<typename Allowed, hal::usize Count>
   class filter_bank;
@@ -105,18 +107,13 @@ public:
   /**
    * @brief Claim CAN1 and its pins, power it on and join the bus
    *
-   * It starts bus-on, accepting every message
-   * (`hal::can_message_acceptance::all`) until a bus manager's `filter_mode()`
-   * changes that. It returns without waiting for the controller to join the
-   * bus, which it does once RX has been recessive for 11 bits. Until then,
-   * sends wait in the transmit mailboxes, so with no transceiver, or a bus
-   * held dominant, they eventually fail with `hal::timed_out`.
+   * It starts bus-on. It returns without waiting for the controller to join
+   * the bus, which it does once RX has been recessive for 11 bits. Until then,
+   * sends wait in the transmit mailboxes, so with no transceiver chip, or a
+   * bus held dominant, they eventually fail with `hal::timed_out`.
    *
    * @param p_lock - held by sends, baud rate changes and filter changes
-   * @param p_buffer - the receive buffer. Must outlive the driver, and hold at
-   * least one message.
    * @param p_settings - pins, baud rate and test mode
-   * @throws hal::argument_out_of_domain - if `p_buffer` is empty
    * @throws hal::device_or_resource_busy - if another driver has claimed CAN1,
    * the USB peripheral (which shares CAN1's memory), or one of the pins
    * @throws hal::operation_not_supported - if CAN1's clock can't make the baud
@@ -124,9 +121,8 @@ public:
    * @throws hal::timed_out - if CAN1 doesn't enter initialization mode within
    * twice the longest frame plus 1 ms. Coming out of reset, it enters at once.
    */
-  can(hal::ref<hal::basic_lock> p_lock [[clang::lifetimebound]],
-      std::span<hal::can_message> p_buffer [[clang::lifetimebound]],
-      can_settings const& p_settings = {});
+  explicit can(hal::ref<hal::basic_lock> p_lock [[clang::lifetimebound]],
+               can_settings const& p_settings = {});
 
   can(can const&) = delete;
   can& operator=(can const&) = delete;
@@ -137,6 +133,75 @@ public:
   ~can();
 
 private:
+  void driver_baud_rate(hal::u32 p_hertz) override;
+  void driver_filter_mode(hal::can_message_acceptance p_accept) override;
+  void driver_on_bus_off(hal::can_bus_off_callback& p_callback) override;
+  void driver_clear_bus_off() noexcept override;
+  void driver_bus_on() override;
+
+  /// Hardware banks 0 to 12 are for `filter_bank` objects. Bank 13 accepts
+  /// every message, and is active while the filter mode is `all`.
+  static constexpr hal::usize user_bank_count = 13;
+
+  static void fifo0_isr();
+  static void fifo1_isr();
+  static void transmit_isr();
+  static void status_change_isr();
+
+  void receive(u8 p_fifo) noexcept;
+  u8 claim_bank();
+  void release_bank(u8 p_bank) noexcept;
+  void set_bank_enabled(u8 p_bank, bool p_enabled) noexcept;
+
+  hal::ref<hal::basic_lock> m_lock;
+  /// Stores the messages received, if the application constructed one
+  transceiver* volatile m_transceiver = nullptr;
+  hal::can_receive_callback* volatile m_receive_callback = nullptr;
+  hal::can_receive_filter m_receive_filter{};
+  hal::can_bus_off_callback* volatile m_bus_off_callback = nullptr;
+  hal::notifier m_transmit_notifier;
+  /// Banks claimed through `claim_bank()`. The registers hold the rest of
+  /// the state: the baud rate (BTR), the pins (AFIO MAPR), which banks are
+  /// enabled (FA1R) and the filter mode (FA1R and FMR).
+  std::bitset<user_bank_count> m_claimed_banks{};
+};
+
+/**
+ * @brief Sends and receives CAN1's messages
+ *
+ * Constructed from a `can`, which must outlive it. A `can` has one transceiver
+ * at a time. Every message the filters accept goes into the buffer given to
+ * the constructor. Messages that arrive while there is no transceiver aren't
+ * stored.
+ *
+ * `send()` places the message in a free transmit mailbox and returns, without
+ * waiting for it to go out. If all three mailboxes are full, it sleeps until
+ * one frees up.
+ */
+class can::transceiver final : public hal::can_transceiver
+{
+public:
+  /**
+   * @brief Start storing the messages CAN1 receives
+   *
+   * @param p_can - the CAN1 driver to send and receive with
+   * @param p_buffer - the receive buffer. Must outlive the transceiver, and
+   * hold at least one message.
+   * @throws hal::argument_out_of_domain - if `p_buffer` is empty
+   * @throws hal::device_or_resource_busy - if `p_can` already has a transceiver
+   */
+  transceiver(hal::ref<can> p_can [[clang::lifetimebound]],
+              std::span<hal::can_message> p_buffer [[clang::lifetimebound]]);
+  transceiver(transceiver const&) = delete;
+  transceiver& operator=(transceiver const&) = delete;
+  transceiver(transceiver&&) = delete;
+  transceiver& operator=(transceiver&&) = delete;
+  /// Stop storing messages
+  ~transceiver();
+
+private:
+  friend class can;
+
   hal::hertz driver_baud_rate() override;
   /**
    * @throws hal::operation_not_permitted - if CAN1 is bus-off
@@ -149,74 +214,19 @@ private:
   hal::circular_span<hal::can_message const> driver_receive_buffer() override;
   hal::usize driver_receive_count() override;
 
-  /// Hardware banks 0 to 12 are for `filter_bank` objects. Bank 13 accepts
-  /// every message, and is active while the filter mode is `all`.
-  static constexpr hal::usize user_bank_count = 13;
-
-  static void fifo0_isr();
-  static void fifo1_isr();
-  static void transmit_isr();
-  static void status_change_isr();
-
-  void receive(u8 p_fifo) noexcept;
-  void transmit(hal::can_message const& p_message);
-  void set_baud_rate(hal::hertz p_baud_rate);
-  void set_filter_mode(hal::can_message_acceptance p_accept);
-  void recover_bus();
-  u8 claim_bank();
-  void release_bank(u8 p_bank) noexcept;
-  void set_bank_enabled(u8 p_bank, bool p_enabled) noexcept;
-
-  hal::ref<hal::basic_lock> m_lock;
-  std::span<hal::can_message> m_receive_buffer{};
-  hal::usize volatile m_receive_count = 0;
-  hal::can_receive_callback* volatile m_receive_callback = nullptr;
-  hal::can_receive_filter m_receive_filter{};
-  hal::can_bus_off_callback* volatile m_bus_off_callback = nullptr;
-  hal::notifier m_transmit_notifier;
-  /// Banks claimed through `claim_bank()`. The registers hold the rest of
-  /// the state: the baud rate (BTR), the pins (AFIO MAPR), which banks are
-  /// enabled (FA1R) and the filter mode (FA1R and FMR).
-  std::bitset<user_bank_count> m_claimed_banks{};
-};
-
-/**
- * @brief CAN1's bus manager: baud rate, filter mode and bus-off
- *
- * Constructed from a `can`, which must outlive it.
- *
- * `baud_rate()` and `bus_on()` put CAN1 in initialization mode, which it
- * enters once the frame on the bus has ended. If it isn't in that mode within
- * twice the longest frame plus 1 ms, they throw `hal::timed_out` and change
- * nothing. Neither waits for CAN1 to rejoin the bus afterwards.
- */
-class can::bus_manager final : public hal::can_bus_manager
-{
-public:
-  /// @param p_can - the CAN1 driver to manage
-  explicit bus_manager(hal::ref<can> p_can [[clang::lifetimebound]]);
-  bus_manager(bus_manager const&) = delete;
-  bus_manager& operator=(bus_manager const&) = delete;
-  bus_manager(bus_manager&&) = delete;
-  bus_manager& operator=(bus_manager&&) = delete;
-  ~bus_manager() = default;
-
-private:
-  void driver_baud_rate(hal::u32 p_hertz) override;
-  void driver_filter_mode(hal::can_message_acceptance p_accept) override;
-  void driver_on_bus_off(hal::can_bus_off_callback& p_callback) override;
-  void driver_clear_bus_off() noexcept override;
-  void driver_bus_on() override;
+  void store(hal::can_message const& p_message) noexcept;
 
   hal::ref<can> m_can;
+  std::span<hal::can_message> m_receive_buffer;
+  hal::usize volatile m_receive_count = 0;
 };
 
 /**
  * @brief CAN1's receive interrupt
  *
  * The callback runs from the receive interrupts, after the message is stored
- * in the `can`'s receive buffer, for messages that pass the subscriber's
- * `hal::can_receive_filter`.
+ * in the receive buffer of the `can`'s transceiver, if it has one. It runs for
+ * messages that pass the subscriber's `hal::can_receive_filter`.
  *
  * Constructed from a `can`, which must outlive it.
  */
@@ -247,8 +257,8 @@ private:
  * makes it accept nothing again. While none of a bank's filters allows
  * anything, the bank is disabled.
  *
- * Filters only take effect while the bus manager's filter mode is
- * `hal::can_message_acceptance::filtered`.
+ * Filters only take effect while the `can`'s filter mode is
+ * `hal::can_message_acceptance::filtered`, which it starts as.
  *
  * @tparam Allowed - what each filter accepts: a standard ID (`hal::u16`), an
  * extended ID (`hal::u32`), or an ID and mask pair (`hal::can_mask`,

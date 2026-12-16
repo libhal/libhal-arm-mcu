@@ -436,15 +436,9 @@ struct filter_format<hal::can_mask_ext>
 };
 }  // namespace
 
-can::can(hal::ref<hal::basic_lock> p_lock,
-         std::span<hal::can_message> p_buffer,
-         can_settings const& p_settings)
+can::can(hal::ref<hal::basic_lock> p_lock, can_settings const& p_settings)
   : m_lock(p_lock)
-  , m_receive_buffer(p_buffer)
 {
-  if (p_buffer.empty()) {
-    throw hal::argument_out_of_domain(this);
-  }
   auto const pins = pins_for(p_settings.pins);
   // Claim everything or nothing: check first, so a claim that succeeds is
   // never left behind by one that throws.
@@ -483,16 +477,16 @@ can::can(hal::ref<hal::basic_lock> p_lock,
   configure_pin(pins.tx, push_pull_alternative_output);
   remap_pins(p_settings.pins);
 
-  // Bank 13 as one 32-bit mask with a mask of 0 accepts every message. It
-  // alone is active, for the filter mode `all`. The reset state leaves the
-  // filters in initialization mode, the filter mode `none`.
+  // Bank 13 as one 32-bit mask with a mask of 0 accepts every message. No bank
+  // is active yet, so the filter mode starts as `filtered`. The reset state
+  // leaves the filters in initialization mode, the filter mode `none`.
   configure_bank(accept_all_bank,
                  { .scale = bank_scale::single_32_bit,
                    .mode = bank_mode::mask,
                    .fifo = can_fifo::select1 });
   can1_reg->filter_registers[accept_all_bank].fr1 = 0;
   can1_reg->filter_registers[accept_all_bank].fr2 = 0;
-  can1_reg->fa1r = bit_mask::from<accept_all_bank>().value<u32>();
+  can1_reg->fa1r = 0;
   set_filter_initialization(false);
 
   exit_initialization();
@@ -566,12 +560,9 @@ void can::receive(u8 p_fifo) noexcept
   while (bit_extract<fifo_status::messages_pending>(can1_reg->rfr[p_fifo]) !=
          0) {
     auto const message = read_fifo(p_fifo);
-    if (not m_receive_buffer.empty()) {
-      auto const count = m_receive_count;
-      m_receive_buffer[count % m_receive_buffer.size()] = message;
-      // The message is in the buffer before the count says so
-      std::atomic_signal_fence(std::memory_order_seq_cst);
-      m_receive_count = count + 1U;
+    auto* const receiver = m_transceiver;
+    if (receiver != nullptr) {
+      receiver->store(message);
     }
     auto* const callback = m_receive_callback;
     if ((callback != nullptr) and m_receive_filter.matches(message)) {
@@ -580,9 +571,117 @@ void can::receive(u8 p_fifo) noexcept
   }
 }
 
-void can::transmit(hal::can_message const& p_message)
+// ---- bus manager -----------------------------------------------------------
+
+void can::driver_baud_rate(hal::u32 p_hertz)
 {
   std::lock_guard const hold(*m_lock);
+  auto const loop_back = bit_is_set<bus_timing::loop_back_mode>(can1_reg->btr);
+  enter_initialization(this);
+  try {
+    configure_bit_timing(p_hertz * mp_units::si::hertz, loop_back);
+  } catch (...) {
+    exit_initialization();
+    throw;
+  }
+  exit_initialization();
+}
+
+void can::driver_filter_mode(hal::can_message_acceptance p_accept)
+{
+  std::lock_guard const hold(*m_lock);
+  // `all` adds bank 13, which accepts every message, to the enabled banks.
+  // `none` holds the filters in initialization mode, which stops reception,
+  // and keeps FA1R as it is for when a later mode leaves it.
+  constexpr auto accept_all = bit_mask::from<accept_all_bank>();
+  bit_modify(can1_reg->fa1r)
+    .insert<accept_all>(p_accept == hal::can_message_acceptance::all);
+  set_filter_initialization(p_accept == hal::can_message_acceptance::none);
+}
+
+void can::driver_on_bus_off(hal::can_bus_off_callback& p_callback)
+{
+  if (m_bus_off_callback != nullptr) {
+    throw hal::subscription_busy(this);
+  }
+  m_bus_off_callback = &p_callback;
+}
+
+void can::driver_clear_bus_off() noexcept
+{
+  m_bus_off_callback = nullptr;
+}
+
+void can::driver_bus_on()
+{
+  std::lock_guard const hold(*m_lock);
+  if (is_bus_off()) {
+    // RM0008 section 24.7.6: with automatic bus-off management off, software
+    // starts recovery by entering and leaving initialization mode. The
+    // controller then rejoins after 128 runs of 11 recessive bits.
+    enter_initialization(this);
+    exit_initialization();
+  }
+}
+
+// ---- filter bank claims ----------------------------------------------------
+
+u8 can::claim_bank()
+{
+  std::lock_guard const hold(*m_lock);
+  for (u8 bank = 0; bank < user_bank_count; bank++) {
+    if (not m_claimed_banks[bank]) {
+      m_claimed_banks[bank] = true;
+      return bank;
+    }
+  }
+  throw hal::device_or_resource_busy(this);
+}
+
+void can::release_bank(u8 p_bank) noexcept
+{
+  set_bank_enabled(p_bank, false);
+  m_claimed_banks[p_bank] = false;
+}
+
+void can::set_bank_enabled(u8 p_bank, bool p_enabled) noexcept
+{
+  // FA1R can change in any filter mode. A user bank active alongside bank 13
+  // (`all`) accepts nothing bank 13 doesn't.
+  bit_modify(can1_reg->fa1r).insert(bit_mask::from(p_bank), p_enabled);
+}
+
+// ---- transceiver -----------------------------------------------------------
+
+can::transceiver::transceiver(hal::ref<can> p_can,
+                              std::span<hal::can_message> p_buffer)
+  : m_can(p_can)
+  , m_receive_buffer(p_buffer)
+{
+  if (p_buffer.empty()) {
+    throw hal::argument_out_of_domain(this);
+  }
+  if (p_can->m_transceiver != nullptr) {
+    throw hal::device_or_resource_busy(this);
+  }
+  // The object is ready before the receive interrupts can see it
+  std::atomic_signal_fence(std::memory_order_seq_cst);
+  m_can->m_transceiver = this;
+}
+
+can::transceiver::~transceiver()
+{
+  m_can->m_transceiver = nullptr;
+}
+
+hal::hertz can::transceiver::driver_baud_rate()
+{
+  return programmed_baud_rate();
+}
+
+void can::transceiver::driver_send(hal::can_message const& p_message)
+{
+  std::lock_guard const hold(*m_can->m_lock);
 
   u32 id =
     bit_value(0U)
@@ -605,7 +704,7 @@ void can::transmit(hal::can_message const& p_message)
     high = high | (static_cast<u32>(p_message.payload[i + 4]) << (i * 8U));
   }
 
-  hal::notifier::scope operation(m_transmit_notifier, []() noexcept {
+  hal::notifier::scope operation(m_can->m_transmit_notifier, []() noexcept {
     bit_modify(can1_reg->ier).clear<interrupt_enable::transmit_mailbox_empty>();
   });
   // The time six of the longest frames take, plus 1 ms: the three queued
@@ -646,87 +745,13 @@ void can::transmit(hal::can_message const& p_message)
   }
 }
 
-void can::set_baud_rate(hal::hertz p_baud_rate)
+hal::circular_span<hal::can_message const>
+can::transceiver::driver_receive_buffer()
 {
-  std::lock_guard const hold(*m_lock);
-  auto const loop_back = bit_is_set<bus_timing::loop_back_mode>(can1_reg->btr);
-  enter_initialization(this);
-  try {
-    configure_bit_timing(p_baud_rate, loop_back);
-  } catch (...) {
-    exit_initialization();
-    throw;
-  }
-  exit_initialization();
+  return m_receive_buffer;
 }
 
-void can::set_filter_mode(hal::can_message_acceptance p_accept)
-{
-  std::lock_guard const hold(*m_lock);
-  // `all` adds bank 13, which accepts every message, to the enabled banks.
-  // `none` holds the filters in initialization mode, which stops reception,
-  // and keeps FA1R as it is for when a later mode leaves it.
-  constexpr auto accept_all = bit_mask::from<accept_all_bank>();
-  bit_modify(can1_reg->fa1r)
-    .insert<accept_all>(p_accept == hal::can_message_acceptance::all);
-  set_filter_initialization(p_accept == hal::can_message_acceptance::none);
-}
-
-void can::recover_bus()
-{
-  std::lock_guard const hold(*m_lock);
-  if (is_bus_off()) {
-    // RM0008 section 24.7.6: with automatic bus-off management off, software
-    // starts recovery by entering and leaving initialization mode. The
-    // controller then rejoins after 128 runs of 11 recessive bits.
-    enter_initialization(this);
-    exit_initialization();
-  }
-}
-
-u8 can::claim_bank()
-{
-  std::lock_guard const hold(*m_lock);
-  for (u8 bank = 0; bank < user_bank_count; bank++) {
-    if (not m_claimed_banks[bank]) {
-      m_claimed_banks[bank] = true;
-      return bank;
-    }
-  }
-  throw hal::device_or_resource_busy(this);
-}
-
-void can::release_bank(u8 p_bank) noexcept
-{
-  set_bank_enabled(p_bank, false);
-  m_claimed_banks[p_bank] = false;
-}
-
-void can::set_bank_enabled(u8 p_bank, bool p_enabled) noexcept
-{
-  // FA1R can change in any filter mode. A user bank active alongside bank 13
-  // (`all`) accepts nothing bank 13 doesn't.
-  bit_modify(can1_reg->fa1r).insert(bit_mask::from(p_bank), p_enabled);
-}
-
-// ---- transceiver -----------------------------------------------------------
-
-hal::hertz can::driver_baud_rate()
-{
-  return programmed_baud_rate();
-}
-
-void can::driver_send(hal::can_message const& p_message)
-{
-  transmit(p_message);
-}
-
-hal::circular_span<hal::can_message const> can::driver_receive_buffer()
-{
-  return std::span<hal::can_message const>(m_receive_buffer);
-}
-
-hal::usize can::driver_receive_count()
+hal::usize can::transceiver::driver_receive_count()
 {
   auto const count = m_receive_count;
   // Reads of the buffer must happen after the count was read
@@ -734,39 +759,13 @@ hal::usize can::driver_receive_count()
   return count;
 }
 
-// ---- bus manager -----------------------------------------------------------
-
-can::bus_manager::bus_manager(hal::ref<can> p_can)
-  : m_can(p_can)
+void can::transceiver::store(hal::can_message const& p_message) noexcept
 {
-}
-
-void can::bus_manager::driver_baud_rate(hal::u32 p_hertz)
-{
-  m_can->set_baud_rate(p_hertz * mp_units::si::hertz);
-}
-
-void can::bus_manager::driver_filter_mode(hal::can_message_acceptance p_accept)
-{
-  m_can->set_filter_mode(p_accept);
-}
-
-void can::bus_manager::driver_on_bus_off(hal::can_bus_off_callback& p_callback)
-{
-  if (m_can->m_bus_off_callback != nullptr) {
-    throw hal::subscription_busy(this);
-  }
-  m_can->m_bus_off_callback = &p_callback;
-}
-
-void can::bus_manager::driver_clear_bus_off() noexcept
-{
-  m_can->m_bus_off_callback = nullptr;
-}
-
-void can::bus_manager::driver_bus_on()
-{
-  m_can->recover_bus();
+  auto const count = m_receive_count;
+  m_receive_buffer[count % m_receive_buffer.size()] = p_message;
+  // The message is in the buffer before the count says so
+  std::atomic_signal_fence(std::memory_order_seq_cst);
+  m_receive_count = count + 1U;
 }
 
 // ---- interrupt -------------------------------------------------------------

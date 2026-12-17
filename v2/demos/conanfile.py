@@ -42,7 +42,7 @@ class demos(ConanFile):
         # TODO(#228): drop include_prerelease once libhal 5.0.0 and libhal-util
         # 6.0.0 are released.
         self.requires("libhal/[>=5.0.0-alpha.31 <6, include_prerelease]")
-        self.requires("libhal-util/[>=6.0.0-alpha.17 <7, include_prerelease]")
+        self.requires("libhal-util/[>=6.0.0-alpha.26 <7, include_prerelease]")
         # For the usb demo's enumerator
         self.requires("libhal-usb/[>=0.0.3 <0.1]")
         self.requires("libexcept/[>=0.1.14 <0.2]")

@@ -573,9 +573,14 @@ void can::receive(u8 p_fifo) noexcept
 
 // ---- bus manager -----------------------------------------------------------
 
-void can::driver_baud_rate(hal::u32 p_hertz)
+can::bus_manager::bus_manager(hal::ref<can> p_can)
+  : m_can(p_can)
 {
-  std::lock_guard const hold(*m_lock);
+}
+
+void can::bus_manager::driver_baud_rate(hal::u32 p_hertz)
+{
+  std::lock_guard const hold(*m_can->m_lock);
   auto const loop_back = bit_is_set<bus_timing::loop_back_mode>(can1_reg->btr);
   enter_initialization(this);
   try {
@@ -587,9 +592,9 @@ void can::driver_baud_rate(hal::u32 p_hertz)
   exit_initialization();
 }
 
-void can::driver_filter_mode(hal::can_message_acceptance p_accept)
+void can::bus_manager::driver_filter_mode(hal::can_message_acceptance p_accept)
 {
-  std::lock_guard const hold(*m_lock);
+  std::lock_guard const hold(*m_can->m_lock);
   // `all` adds bank 13, which accepts every message, to the enabled banks.
   // `none` holds the filters in initialization mode, which stops reception,
   // and keeps FA1R as it is for when a later mode leaves it.
@@ -599,22 +604,22 @@ void can::driver_filter_mode(hal::can_message_acceptance p_accept)
   set_filter_initialization(p_accept == hal::can_message_acceptance::none);
 }
 
-void can::driver_on_bus_off(hal::can_bus_off_callback& p_callback)
+void can::bus_manager::driver_on_bus_off(hal::can_bus_off_callback& p_callback)
 {
-  if (m_bus_off_callback != nullptr) {
+  if (m_can->m_bus_off_callback != nullptr) {
     throw hal::subscription_busy(this);
   }
-  m_bus_off_callback = &p_callback;
+  m_can->m_bus_off_callback = &p_callback;
 }
 
-void can::driver_clear_bus_off() noexcept
+void can::bus_manager::driver_clear_bus_off() noexcept
 {
-  m_bus_off_callback = nullptr;
+  m_can->m_bus_off_callback = nullptr;
 }
 
-void can::driver_bus_on()
+void can::bus_manager::driver_bus_on()
 {
-  std::lock_guard const hold(*m_lock);
+  std::lock_guard const hold(*m_can->m_lock);
   if (is_bus_off()) {
     // RM0008 section 24.7.6: with automatic bus-off management off, software
     // starts recovery by entering and leaving initialization mode. The

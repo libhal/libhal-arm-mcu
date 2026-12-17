@@ -161,7 +161,8 @@ hal::static_ref<hal::stm32f1::can> can_device()
 
 hal::static_ref<hal::can_bus_manager> can_bus_manager()
 {
-  return can_device();
+  static hal::stm32f1::can::bus_manager bus_manager(can_device());
+  return bus_manager;
 }
 
 hal::static_ref<hal::can_transceiver> can_transceiver()

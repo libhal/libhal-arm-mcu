@@ -46,24 +46,17 @@ export struct can_settings
 };
 
 /**
- * @brief STM32F1 bxCAN driver (CAN1), and its bus manager
+ * @brief STM32F1 bxCAN driver (CAN1)
  *
- * Owns CAN1 and keeps it powered for as long as it lives. It is the
- * `hal::can_bus_manager`: it sets the baud rate and the filter mode, and
- * reports and recovers from bus-off.
- *
- * The other CAN interfaces are separate classes, constructed from a `can`
- * and kept no longer than it: `can::transceiver`, `can::interrupt` and the
- * filter banks. An application that doesn't construct them doesn't link their
- * code. Each filter bank claims one of the 13 free hardware banks.
+ * Owns CAN1 and keeps it powered for as long as it lives. It implements no
+ * interface itself. Each CAN interface is a separate class, constructed from a
+ * `can` and kept no longer than it: `can::bus_manager`, `can::transceiver`,
+ * `can::interrupt` and the filter banks. An application that doesn't construct
+ * one of them doesn't link its code. Each filter bank claims one of the 13 free
+ * hardware banks.
  *
  * The filter mode starts as `hal::can_message_acceptance::filtered`, so no
  * message is received until a filter allows it.
- *
- * `baud_rate()` and `bus_on()` put CAN1 in initialization mode, which it
- * enters once the frame on the bus has ended. If it isn't in that mode within
- * twice the longest frame plus 1 ms, they throw `hal::timed_out` and change
- * nothing. Neither waits for CAN1 to rejoin the bus afterwards.
  *
  * On the STM32F103, CAN1 and USB share their packet memory and can't run at
  * the same time, so the driver also claims the USB peripheral.
@@ -83,9 +76,10 @@ export struct can_settings
  * transceiver.send({ .id = 0x111, .length = 1, .payload = { 0xAA } });
  * ```
  */
-export class can final : public hal::can_bus_manager
+export class can final
 {
 public:
+  class bus_manager;
   class transceiver;
   class interrupt;
   template<typename Allowed, hal::usize Count>
@@ -133,12 +127,6 @@ public:
   ~can();
 
 private:
-  void driver_baud_rate(hal::u32 p_hertz) override;
-  void driver_filter_mode(hal::can_message_acceptance p_accept) override;
-  void driver_on_bus_off(hal::can_bus_off_callback& p_callback) override;
-  void driver_clear_bus_off() noexcept override;
-  void driver_bus_on() override;
-
   /// Hardware banks 0 to 12 are for `filter_bank` objects. Bank 13 accepts
   /// every message, and is active while the filter mode is `all`.
   static constexpr hal::usize user_bank_count = 13;
@@ -164,6 +152,37 @@ private:
   /// the state: the baud rate (BTR), the pins (AFIO MAPR), which banks are
   /// enabled (FA1R) and the filter mode (FA1R and FMR).
   std::bitset<user_bank_count> m_claimed_banks{};
+};
+
+/**
+ * @brief CAN1's bus manager: baud rate, filter mode and bus-off
+ *
+ * Constructed from a `can`, which must outlive it.
+ *
+ * `baud_rate()` and `bus_on()` put CAN1 in initialization mode, which it
+ * enters once the frame on the bus has ended. If it isn't in that mode within
+ * twice the longest frame plus 1 ms, they throw `hal::timed_out` and change
+ * nothing. Neither waits for CAN1 to rejoin the bus afterwards.
+ */
+class can::bus_manager final : public hal::can_bus_manager
+{
+public:
+  /// @param p_can - the CAN1 driver to manage
+  explicit bus_manager(hal::ref<can> p_can [[clang::lifetimebound]]);
+  bus_manager(bus_manager const&) = delete;
+  bus_manager& operator=(bus_manager const&) = delete;
+  bus_manager(bus_manager&&) = delete;
+  bus_manager& operator=(bus_manager&&) = delete;
+  ~bus_manager() = default;
+
+private:
+  void driver_baud_rate(hal::u32 p_hertz) override;
+  void driver_filter_mode(hal::can_message_acceptance p_accept) override;
+  void driver_on_bus_off(hal::can_bus_off_callback& p_callback) override;
+  void driver_clear_bus_off() noexcept override;
+  void driver_bus_on() override;
+
+  hal::ref<can> m_can;
 };
 
 /**

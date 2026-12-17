@@ -159,10 +159,13 @@ private:
  *
  * Constructed from a `can`, which must outlive it.
  *
- * `baud_rate()` and `bus_on()` put CAN1 in initialization mode, which it
- * enters once the frame on the bus has ended. If it isn't in that mode within
- * twice the longest frame plus 1 ms, they throw `hal::timed_out` and change
- * nothing. Neither waits for CAN1 to rejoin the bus afterwards.
+ * `baud_rate()` and `bus_on()` take CAN1 off the bus for a moment:
+ *
+ * 1. They wait for the message on the bus, if any, to end. If that takes longer
+ *    than two of the longest messages plus 1 ms, they throw `hal::timed_out`
+ *    and change nothing.
+ * 2. They make the change and return. CAN1 rejoins the bus by itself shortly
+ *    after. Messages sent before then wait, and go out once it has.
  */
 class can::bus_manager final : public hal::can_bus_manager
 {

@@ -258,9 +258,12 @@ void enter_initialization(void const* p_instance)
   using namespace std::chrono_literals;
   auto const baud =
     programmed_baud_rate().numerical_value_in(mp_units::si::hertz);
-  auto const frame =
-    std::chrono::nanoseconds(hal::divide<hal::rounding::ceil, hal::u64>(
-      { .num = max_frame_bits * 1'000'000'000ULL, .den = baud }));
+  constexpr hal::u64 nanoseconds_per_second = 1'000'000'000;
+  auto const frame_nanoseconds = hal::divide<hal::rounding::ceil, hal::u64>({
+    .num = max_frame_bits * nanoseconds_per_second,
+    .den = baud,
+  });
+  std::chrono::nanoseconds const frame(frame_nanoseconds);
   auto const time_limit = (2 * frame) + 1ms;
   hal::time_duration slept{};
   while (not initializing()) {
@@ -717,10 +720,13 @@ void can::transceiver::driver_send(hal::can_message const& p_message)
   using namespace std::chrono_literals;
   auto const baud =
     programmed_baud_rate().numerical_value_in(mp_units::si::hertz);
-  auto const time_limit =
-    std::chrono::nanoseconds(hal::divide<hal::rounding::ceil, hal::u64>(
-      { .num = 6ULL * max_frame_bits * 1'000'000'000ULL, .den = baud })) +
-    1ms;
+  constexpr hal::u64 nanoseconds_per_second = 1'000'000'000;
+  constexpr hal::u64 six_frames_bits = 6ULL * max_frame_bits;
+  auto const frames_nanoseconds = hal::divide<hal::rounding::ceil, hal::u64>({
+    .num = six_frames_bits * nanoseconds_per_second,
+    .den = baud,
+  });
+  auto const time_limit = std::chrono::nanoseconds(frames_nanoseconds) + 1ms;
 
   while (true) {
     if (is_bus_off()) {

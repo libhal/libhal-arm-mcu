@@ -43,6 +43,7 @@ libhal_add_library(arm-mcu
         modules/stm32_generic/quadrature_encoder.cppm
         modules/stm32_generic/spi.cppm
         modules/stm32_generic/timer.cppm
+        modules/stm32_generic/trigger_timer.cppm
         modules/stm32_generic/uart.cppm
         modules/stm32f1/stm32f1.cppm
         modules/stm32f1/constants.cppm
@@ -185,5 +186,6 @@ libhal_add_tests(arm-mcu
         stm32_generic/quadrature_encoder
         spi
         stm32_generic/timer
+        stm32_generic/trigger_timer
         uart
 )

@@ -13,7 +13,7 @@ STM32 Generic APIs
    * - Buses
      - :doc:`I2C <i2c>`, :doc:`SPI <spi>`, :doc:`UART <uart>`
    * - Timing and motion
-     - :doc:`Timer <timer>`, :doc:`PWM <pwm>`, :doc:`Quadrature encoder <quadrature_encoder>`
+     - :doc:`Timer <timer>`, :doc:`Trigger timer <trigger_timer>`, :doc:`PWM <pwm>`, :doc:`Quadrature encoder <quadrature_encoder>`
    * - Data transfer
      - :doc:`DMA <dma>`
 
@@ -27,4 +27,5 @@ STM32 Generic APIs
    quadrature_encoder
    spi
    timer
+   trigger_timer
    uart

@@ -187,7 +187,8 @@ consteval auto make_isrs(std::index_sequence<Index...>)
 constexpr auto channel_isrs =
   make_isrs(std::make_index_sequence<channel_count>{});
 
-/// Settings shared by every transfer: 8-bit peripheral and memory accesses.
+/// Settings shared by every transfer with a peripheral: 8-bit peripheral and
+/// memory accesses, unless `half_word_size` is added.
 /// Receiving gets the higher priority, so a full duplex bus empties its data
 /// register before the next byte arrives.
 constexpr auto receive_settings =
@@ -233,6 +234,11 @@ constexpr auto copy_settings =
     .set<dma::enable>()
     .to<u32>();
 
+constexpr auto half_word_size = hal::bit_value()
+                                  .insert<dma::peripheral_size, 0b01U>()
+                                  .insert<dma::memory_size, 0b01U>()
+                                  .to<u32>();
+
 constexpr auto word_size = hal::bit_value()
                              .insert<dma::peripheral_size, 0b10U>()
                              .insert<dma::memory_size, 0b10U>()
@@ -245,6 +251,12 @@ constexpr auto word_size = hal::bit_value()
 }  // namespace
 
 dma_channel::dma_channel(dma_request p_request)
+  : dma_channel(p_request, channel_isrs[channel_index(p_request)])
+{
+}
+
+dma_channel::dma_channel(dma_request p_request,
+                         cortex_m::interrupt_pointer p_handler)
   : m_registers(&registers(channel_index(p_request)))
   , m_index(channel_index(p_request))
 {
@@ -253,7 +265,7 @@ dma_channel::dma_channel(dma_request p_request)
   }
   power_on((m_index < dma1_channel_count) ? peripheral::dma1
                                           : peripheral::dma2);
-  cortex_m::enable_interrupt(interrupt_for(m_index), channel_isrs[m_index]);
+  cortex_m::enable_interrupt(interrupt_for(m_index), p_handler);
 }
 
 std::optional<dma_channel> dma_channel::try_claim(
@@ -300,6 +312,17 @@ void dma_channel::receive(u32 const volatile& p_register,
         address_of(p_buffer.data()),
         p_buffer.size(),
         receive_settings | increment_memory | notify_settings,
+        &p_notifier);
+}
+
+void dma_channel::receive(u32 const volatile& p_register,
+                          std::span<u16> p_buffer,
+                          hal::notifier& p_notifier)
+{
+  start(address_of(&p_register),
+        address_of(p_buffer.data()),
+        p_buffer.size(),
+        receive_settings | half_word_size | increment_memory | notify_settings,
         &p_notifier);
 }
 

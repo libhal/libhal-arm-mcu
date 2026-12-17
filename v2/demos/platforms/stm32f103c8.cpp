@@ -243,13 +243,26 @@ hal::static_ref<hal::serial> console()
   return usart1;
 }
 
-hal::static_ref<hal::adc16> adc()
+hal::static_ref<hal::stm32f1::adc> adc1()
 {
   static hal::no_op_lock single_context;
-  static hal::stm32f1::adc adc1(
+  static hal::stm32f1::adc manager(
     hal::stm32f1::peripheral::adc1, *clock(), single_context);
-  static hal::stm32f1::adc::channel channel(adc1, hal::stm32f1::adc_pins::pb0);
+  return manager;
+}
+
+hal::static_ref<hal::adc16> adc()
+{
+  static hal::stm32f1::adc::channel channel(*adc1(),
+                                            hal::stm32f1::adc_pins::pb0);
   return channel;
+}
+
+hal::static_ref<hal::stream_adc16> stream_adc()
+{
+  static hal::stm32f1::adc::stream stream(
+    *adc1(), hal::stm32f1::adc_pins::pb0, 10'000 * hal::hertz::unit);
+  return stream;
 }
 
 hal::static_ref<hal::i2c> i2c()

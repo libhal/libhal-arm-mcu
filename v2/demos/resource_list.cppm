@@ -65,6 +65,7 @@ hal::static_ref<hal::input_pin> input_pin();
 hal::static_ref<hal::edge_triggered_interrupt> edge_interrupt();
 hal::static_ref<hal::serial> console();
 hal::static_ref<hal::adc16> adc();
+hal::static_ref<hal::stream_adc16> stream_adc();
 hal::static_ref<hal::i2c> i2c();
 hal::static_ref<hal::spi_channel> spi_channel();
 hal::static_ref<memory_copier> copier();

@@ -18,6 +18,7 @@ import std;
 
 import hal;
 import hal.util;
+import hal.arm_mcu.cortex_m;
 
 namespace hal::stm32f1 {
 /// Maximum length of a buffer that the stm32f1xxx series dma controller can
@@ -163,7 +164,7 @@ export enum class dma_request : u8
 };
 
 /**
- * @brief Exclusive use of one DMA channel, moving bytes between a peripheral
+ * @brief Exclusive use of one DMA channel, moving values between a peripheral
  * register and memory
  *
  * A driver claims the channel for a request, starts transfers on it, and
@@ -182,9 +183,10 @@ export enum class dma_request : u8
  * the driver can sleep with `hal::notifier::scope` while the bytes move.
  * Drivers must re-check `remaining()` and `failed()` after every wakeup.
  *
- * Transfers move 8-bit values. The memory passed to a transfer must stay
- * valid until the transfer finishes or `stop()` is called. The channel stops
- * when it is destroyed.
+ * Transfers move 8-bit values, except for the `receive()` that fills a buffer
+ * of `hal::u16`. The memory passed to a transfer must stay valid until the
+ * transfer finishes or `stop()` is called. The channel stops when it is
+ * destroyed.
  */
 export class dma_channel
 {
@@ -206,6 +208,21 @@ public:
    * for this request or another one on the same channel.
    */
   explicit dma_channel(dma_request p_request);
+
+  /**
+   * @brief Claim the channel for a request, and handle its interrupt
+   *
+   * For a driver that has to do something the moment a transfer ends, such as
+   * start the next one. `p_handler` replaces the channel's own interrupt
+   * handler, so nothing is notified and `circular_received()` doesn't work.
+   *
+   * @param p_request - the peripheral request this channel will serve
+   * @param p_handler - runs when a transfer finishes or fails. It must start
+   * another transfer or call `stop()`, which clear the interrupt.
+   * @throws hal::device_or_resource_busy - if a driver holds the channel,
+   * for this request or another one on the same channel.
+   */
+  dma_channel(dma_request p_request, cortex_m::interrupt_pointer p_handler);
 
   /**
    * @brief Claim the channel for a request if it's free
@@ -260,6 +277,22 @@ public:
    */
   void receive(u32 const volatile& p_register,
                std::span<hal::byte> p_buffer,
+               hal::notifier& p_notifier);
+
+  /**
+   * @brief Copy 16-bit values from a peripheral register into a buffer, once
+   *
+   * Replaces any transfer in progress. An empty buffer starts nothing and
+   * leaves `remaining()` at zero, which counts values here, not bytes.
+   *
+   * @param p_register - the peripheral's data register
+   * @param p_buffer - where the values go
+   * @param p_notifier - notified when the transfer finishes or fails
+   * @throws hal::operation_not_supported - if the buffer is longer than
+   * `max_dma_length`.
+   */
+  void receive(u32 const volatile& p_register,
+               std::span<u16> p_buffer,
                hal::notifier& p_notifier);
 
   /**
@@ -355,7 +388,7 @@ public:
   void stop() noexcept;
 
   /**
-   * @return std::size_t - how many bytes the transfer has left to move. Zero
+   * @return std::size_t - how many values the transfer has left to move. Zero
    * when a one-shot transfer has finished.
    */
   [[nodiscard]] std::size_t remaining() const noexcept;

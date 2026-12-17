@@ -472,6 +472,8 @@ void adc::stream::start(std::span<u16> p_first)
   // Its pulse does nothing, since external_trigger isn't set yet
   m_timer.reset();
   m_dma.receive(reg.regular_data, p_first, m_notifier);
+  // Connect TIM3 to the ADC: each pulse on the timer's trigger output (TRGO)
+  // starts a conversion, and DMA stores its result.
   bit_modify(reg.control_2)
     .set<adc_control_register_2::dma_enable>()
     .insert<adc_control_register_2::external_event>(

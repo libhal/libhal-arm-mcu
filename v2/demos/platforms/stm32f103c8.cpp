@@ -266,8 +266,8 @@ hal::static_ref<hal::spi_channel> spi_channel()
     [] { return hal::stm32f1::spi(hal::stm32f1::peripheral::spi1); },
     single_context);
   static hal::stm32f1::output_pin chip_select({ .port = 'A', .pin = 4 });
-  static auto channel =
-    spi1.acquire_channel(chip_select, { .clock_rate = 1 * MHz });
+  static hal::spi_bus_channel channel(
+    spi1, chip_select, { .clock_rate = 1 * MHz });
   return channel;
 }
 }  // namespace resources

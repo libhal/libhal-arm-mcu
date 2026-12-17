@@ -105,5 +105,5 @@ foreach(demo IN LISTS DEMOS)
     endif()
 endforeach()
 
-# The usb demo uses libhal-usb's enumerator
+# The usb demo uses libhal-usb's enumerator and serial port
 target_link_libraries(usb PUBLIC libhal::usb)

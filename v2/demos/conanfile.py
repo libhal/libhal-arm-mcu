@@ -43,8 +43,8 @@ class demos(ConanFile):
         # 6.0.0 are released.
         self.requires("libhal/[>=5.0.0-alpha.39 <6, include_prerelease]")
         self.requires("libhal-util/[>=6.0.0-alpha.26 <7, include_prerelease]")
-        # For the usb demo's enumerator
-        self.requires("libhal-usb/[>=0.0.3 <0.1]")
+        # For the usb demo's enumerator and serial port
+        self.requires("libhal-usb/[>=0.0.6 <0.1]")
         self.requires("libexcept/[>=0.1.14 <0.2]")
 
     def generate(self):

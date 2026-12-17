@@ -32,7 +32,7 @@ namespace hal::stm32f1 {
  * and `spi3` are supported.
  *
  * It has no chip select. To share the bus between devices, give it to a
- * `hal::spi_bus_manager`, which hands out a `hal::spi_channel` per device.
+ * `hal::spi_bus_manager` and construct a `hal::spi_bus_channel` per device.
  * Built inside the manager from a factory, the bus can't be used behind the
  * manager's back:
  *
@@ -42,7 +42,7 @@ namespace hal::stm32f1 {
  *   [] { return hal::stm32f1::spi(hal::stm32f1::peripheral::spi1); },
  *   single_context);
  * static hal::stm32f1::output_pin flash_select({ .port = 'A', .pin = 4 });
- * static auto flash = spi1.acquire_channel(flash_select);
+ * static hal::spi_bus_channel flash(spi1, flash_select);
  * ```
  *
  * The peripheral's hardware chip select (NSS) is left unused.

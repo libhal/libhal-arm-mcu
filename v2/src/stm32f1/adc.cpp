@@ -22,11 +22,16 @@ import std;
 
 import hal;
 import hal.util;
+import hal.arm_mcu.cortex_m;
+import hal.arm_mcu.stm32_generic;
 
 import :constants;
 import :pin;
 import :power;
 import :clock;
+import :dma;
+import :timer;
+import :adc;
 
 namespace hal::stm32f1 {
 namespace {
@@ -87,6 +92,22 @@ constexpr auto ad_converter_on = hal::bit_mask::from(0);
 /// This bit is set by software to start the calibration. It is reset by
 /// hardware after calibration is complete.
 constexpr auto ad_calibration = hal::bit_mask::from(2);
+
+/// Request a DMA transfer at the end of each conversion. Only ADC1 and ADC3
+/// can.
+constexpr auto dma_enable = hal::bit_mask::from(8);
+
+/// Put the 12-bit result in bits 15 to 4 of the data register, instead of bits
+/// 11 to 0. The bits below it are 0.
+constexpr auto left_align = hal::bit_mask::from(11);
+
+/// Which event starts a conversion while `external_trigger` is set
+constexpr auto external_event = hal::bit_mask::from(17, 19);
+/// The `external_event` for TIM3's trigger output
+constexpr u32 timer3_trigger_output = 0b100;
+
+/// Let the selected event start conversions
+constexpr auto external_trigger = hal::bit_mask::from(20);
 }  // namespace adc_control_register_2
 
 /// Bit masks for the ADC Regular Sequence register 3
@@ -137,6 +158,38 @@ pin to_pin(adc_pins p_pin)
   return { .port = 'C', .pin = static_cast<u8>(value - 10) };
 }
 
+/**
+ * @brief How long one conversion takes for each value of a channel's sample
+ * time field, in ADC clock cycles
+ *
+ * The sample time (1.5, 7.5, 13.5, 28.5, 41.5, 55.5, 71.5 or 239.5 cycles,
+ * RM0008 section 11.12.4) plus the 12.5 cycles of the conversion itself.
+ */
+constexpr std::array<u16, 8> conversion_cycles{
+  14, 20, 26, 41, 54, 68, 84, 252,
+};
+
+/// The most ADC clock cycles from a trigger to the start of its conversion
+/// (DS5319 table 46). The ADC ignores a trigger that comes before the previous
+/// conversion is over, so each conversion needs this much more time.
+constexpr u32 trigger_latency = 2;
+
+/// Write a channel's sample time field, 0 to 7
+void set_sample_time(adc_reg_t& p_reg, adc_pins p_pin, u32 p_field)
+{
+  // Each field is 3 bits. Channels 0 to 9 are in register 2, the rest in
+  // register 1.
+  constexpr u32 field_width = 3;
+  constexpr u32 register_2_channels = 10;
+  u32 const channel = hal::value(p_pin);
+  auto& sample_time =
+    (channel < register_2_channels) ? p_reg.sample_time_2 : p_reg.sample_time_1;
+  auto const position = field_width * (channel % register_2_channels);
+  bit_modify(sample_time)
+    .insert(hal::bit_mask::from(position, position + field_width - 1U),
+            p_field);
+}
+
 /// Busy wait until at least `p_ticks` full ticks of `p_clock` have passed
 void wait_ticks(steady_clock& p_clock, u64 p_ticks)
 {
@@ -146,6 +199,30 @@ void wait_ticks(steady_clock& p_clock, u64 p_ticks)
     continue;
   }
 }
+
+/**
+ * @brief Check that a stream can use an ADC and a pin
+ *
+ * Runs before the stream claims its timer, so nothing needs undoing.
+ *
+ * @return adc_pins - `p_pin`, so a constructor can check while initializing
+ * @throws hal::operation_not_supported - if `p_id` isn't `adc1`
+ * @throws hal::device_or_resource_busy - if the pin is claimed
+ */
+adc_pins check_adc_pin(peripheral p_id, adc_pins p_pin)
+{
+  if (p_id != peripheral::adc1) {
+    throw hal::operation_not_supported(nullptr);
+  }
+  if (is_pin_claimed(to_pin(p_pin))) {
+    throw hal::device_or_resource_busy(nullptr);
+  }
+  return p_pin;
+}
+
+/// The stream that DMA1 channel 1's interrupt serves. Only one can exist, since
+/// it claims the channel.
+constinit adc::stream* active_stream = nullptr;
 
 /// Runs one conversion of `p_pin` on `p_reg`. Doesn't throw.
 u16 convert(adc_reg_t& p_reg, adc_pins p_pin)
@@ -162,10 +239,12 @@ u16 convert(adc_reg_t& p_reg, adc_pins p_pin)
   }
 
   // Reading the data register clears the end of conversion flag.
-  auto const sample = static_cast<hal::u16>(
-    bit_extract<adc_regular_data_register::regular_data>(p_reg.regular_data));
+  auto const sample =
+    bit_extract<adc_regular_data_register::regular_data>(p_reg.regular_data);
 
-  return upscale<u16, 12>(sample);
+  // The result is in the top 12 bits. hal::adc16 wants its top bits repeated
+  // below it, so that full scale is 0xFFFF.
+  return static_cast<u16>(sample | (sample >> 12U));
 }
 }  // namespace
 
@@ -187,7 +266,11 @@ adc::adc(peripheral p_id, steady_clock& p_clock, hal::ref<basic_lock> p_lock)
   // instead of starting a conversion.
   reset_peripheral(p_id);
 
-  bit_modify(reg.control_2).set<adc_control_register_2::ad_converter_on>();
+  // Left aligned results are what hal::stream_adc16 wants, so DMA can store
+  // them as they are.
+  bit_modify(reg.control_2)
+    .set<adc_control_register_2::left_align>()
+    .set<adc_control_register_2::ad_converter_on>();
 
   // The ADC must be powered up for tSTAB (1 us, DS5319) before it converts,
   // and for at least two ADC clock cycles before calibration (RM0008 section
@@ -249,5 +332,214 @@ adc::channel::~channel()
 u16 adc::channel::driver_read()
 {
   return m_manager->read(m_pin);
+}
+
+adc::stream::stream(hal::ref<adc> p_manager, adc_pins p_pin, hal::hertz p_rate)
+  : m_manager(p_manager)
+  , m_dma(dma_request::adc1, &handle_interrupt)
+  , m_pin(check_adc_pin(p_manager->m_id, p_pin))
+  // The last call that can throw, so nothing needs undoing after it
+  , m_timer_index(claim_timer(peripheral::timer3))
+  , m_timer(timer_address(m_timer_index))
+{
+  auto const selected = to_pin(m_pin);
+  claim_pin(selected);
+  configure_pin(selected, input_analog);
+  active_stream = this;
+  driver_rate(p_rate);
+}
+
+adc::stream::~stream()
+{
+  auto const selected = to_pin(m_pin);
+  reset_pin(selected);
+  release_pin(selected);
+  release_timer(m_timer_index);
+}
+
+void adc::stream::driver_rate(hal::hertz p_rate)
+{
+  if (m_state != state::idle) {
+    throw hal::device_or_resource_busy(this);
+  }
+
+  auto const clock_hz =
+    frequency(peripheral::timer3).numerical_value_in(hal::hertz::unit);
+  auto const adc_hz =
+    frequency(peripheral::adc1).numerical_value_in(hal::hertz::unit);
+  // The timer clock cycles a conversion takes, for a sample time field
+  auto const conversion_ticks = [clock_hz, adc_hz](u32 p_field) {
+    u64 const adc_cycles = conversion_cycles[p_field] + trigger_latency;
+    return static_cast<u32>(hal::divide<hal::rounding::ceil, u64>(
+      { .num = adc_cycles * clock_hz, .den = adc_hz }));
+  };
+
+  auto const fastest = clock_hz / conversion_ticks(0);
+  auto const period = hal::stm32_generic::pwm_periods(
+    { .clock_hz = clock_hz,
+      .frequency_hz =
+        std::min(p_rate.numerical_value_in(hal::hertz::unit), fastest) });
+  m_timer.period(period);
+
+  // The longest sample time whose conversion ends before the next one starts
+  u32 field = conversion_cycles.size() - 1U;
+  while ((field > 0) and (conversion_ticks(field) > m_timer.period_cycles())) {
+    field--;
+  }
+  set_sample_time(registers_of(peripheral::adc1), m_pin, field);
+
+  // NOTE: Safe to cast without narrowing: a conversion takes at most 254 ADC
+  // clock cycles, and the timer clock is at most 128 times faster.
+  m_conversion_counts = static_cast<u16>(hal::divide<hal::rounding::ceil, u32>(
+    { .num = conversion_ticks(field), .den = period.prescaler }));
+}
+
+hal::hertz adc::stream::driver_rate()
+{
+  auto const clock_hz =
+    frequency(peripheral::timer3).numerical_value_in(hal::hertz::unit);
+  return hal::divide<hal::rounding::round, u32>(
+           { .num = clock_hz, .den = m_timer.period_cycles() }) *
+         hal::hertz::unit;
+}
+
+void adc::stream::driver_read_blocks(block_supplier& p_supplier)
+{
+  // The supplier called this during a stream. Checked before taking the lock,
+  // which this context already holds then.
+  if (m_state != state::idle) {
+    throw hal::device_or_resource_busy(this);
+  }
+  std::lock_guard const hold(*m_manager->m_lock);
+  // See adc::read()
+  if (m_manager->m_converting.test_and_set(std::memory_order_acquire)) {
+    throw hal::device_or_resource_busy(this);
+  }
+  hal::notifier::scope operation(m_notifier, [this]() noexcept {
+    stop();
+    m_manager->m_converting.clear(std::memory_order_release);
+  });
+  m_full_blocks = 0;
+  m_ended = false;
+  m_state = state::running;
+
+  auto filling = p_supplier.next({});
+  if (filling.empty()) {
+    return;
+  }
+  auto upcoming = p_supplier.next({});
+  store_upcoming(upcoming);
+  start(filling);
+
+  for (u32 passed_back = 0; true; passed_back++) {
+    while ((m_full_blocks == passed_back) and (m_state == state::running)) {
+      operation.block();
+    }
+    if (m_state == state::lost_sample) {
+      throw hal::io_error(this);
+    }
+
+    auto const next = p_supplier.next(filling);
+    if (upcoming.empty()) {
+      return;
+    }
+    filling = upcoming;
+    upcoming = {};
+    if (not m_ended) {
+      store_upcoming(next);
+      upcoming = next;
+    }
+  }
+}
+
+void adc::stream::store_upcoming(std::span<u16> p_block)
+{
+  hal::cortex_m::interrupt_mask_guard const masked;
+  if (p_block.empty()) {
+    m_ended = true;
+  } else if (m_state == state::starved) {
+    throw hal::io_error(this);
+  } else {
+    m_upcoming = p_block;
+  }
+}
+
+void adc::stream::start(std::span<u16> p_first)
+{
+  auto& reg = registers_of(peripheral::adc1);
+  bit_modify(reg.regular_sequence_3)
+    .insert<adc_regular_sequence_register_3::first_conversion>(
+      hal::value(m_pin));
+  // Its pulse does nothing, since external_trigger isn't set yet
+  m_timer.reset();
+  m_dma.receive(reg.regular_data, p_first, m_notifier);
+  // Connect TIM3 to the ADC: each pulse on the timer's trigger output (TRGO)
+  // starts a conversion, and DMA stores its result.
+  bit_modify(reg.control_2)
+    .set<adc_control_register_2::dma_enable>()
+    .insert<adc_control_register_2::external_event>(
+      adc_control_register_2::timer3_trigger_output)
+    .set<adc_control_register_2::external_trigger>();
+  m_timer.start();
+}
+
+void adc::stream::handle_interrupt() noexcept
+{
+  active_stream->finish_block();
+}
+
+void adc::stream::finish_block() noexcept
+{
+  auto const failed = m_dma.failed();
+  // An interrupt that was already waiting when the stream stopped, or when the
+  // transfer it was for had been handled
+  if ((m_state != state::running) or
+      ((m_dma.remaining() != 0) and not failed)) {
+    return;
+  }
+
+  auto& reg = registers_of(peripheral::adc1);
+  if (failed) {
+    m_dma.stop();
+    m_state = state::lost_sample;
+  } else if (not m_upcoming.empty()) {
+    m_full_blocks = m_full_blocks + 1;
+    // A conversion that ended before the DMA channel was ready for it. The
+    // next one may have replaced its result already.
+    if (bit_is_set<adc_status_register::end_of_conversion>(reg.status)) {
+      m_dma.stop();
+      m_state = state::lost_sample;
+    } else {
+      // Can't throw: no STM32F1 has enough RAM for a block longer than
+      // max_dma_length.
+      m_dma.receive(
+        reg.regular_data, std::exchange(m_upcoming, {}), m_notifier);
+    }
+  } else {
+    m_full_blocks = m_full_blocks + 1;
+    m_dma.stop();
+    m_state = m_ended ? state::finished : state::starved;
+  }
+  m_notifier.notify();
+}
+
+void adc::stream::stop() noexcept
+{
+  {
+    hal::cortex_m::interrupt_mask_guard const masked;
+    m_dma.stop();
+    m_upcoming = {};
+    m_state = state::idle;
+  }
+  auto& reg = registers_of(peripheral::adc1);
+  bit_modify(reg.control_2)
+    .clear<adc_control_register_2::dma_enable>()
+    .clear<adc_control_register_2::external_event>()
+    .clear<adc_control_register_2::external_trigger>();
+  // The timer's last pulse may have started a conversion that nobody wants.
+  m_timer.stop_after(m_conversion_counts);
+  // Reading the result clears the end of conversion flag, so the next read of
+  // any channel doesn't take it for its own.
+  [[maybe_unused]] u32 const unwanted = reg.regular_data;
 }
 }  // namespace hal::stm32f1

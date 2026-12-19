@@ -23,8 +23,8 @@ import :registers;
 import :timer;
 
 namespace hal::stm32_generic {
-/// The counter settings for a PWM frequency
-export struct pwm_period
+/// The settings for one period of a timer's counter
+export struct counter_period
 {
   /// The prescaler's divider, 1 to 65,536 (PSC + 1)
   u32 prescaler;
@@ -51,9 +51,9 @@ export struct pwm_rate
  * goes, and 0 Hz runs at the lowest frequency.
  *
  * @param p_rate - the timer clock and the PWM frequency
- * @return pwm_period - the prescaler and reload
+ * @return counter_period - the prescaler and reload
  */
-export [[nodiscard]] constexpr pwm_period pwm_periods(pwm_rate p_rate)
+export [[nodiscard]] constexpr counter_period pwm_periods(pwm_rate p_rate)
 {
   // All in 32 bits: a timer clock and a frequency in hertz fit, and so does
   // everything computed from them
@@ -128,7 +128,7 @@ public:
    * @param p_period - the counter settings, from `pwm_periods()`
    * @pre The timer is powered on.
    */
-  void start(pwm_period p_period) noexcept
+  void start(counter_period p_period) noexcept
   {
     bit_modify(m_reg->control_register)
       .set<control::auto_reload_preload>()
@@ -176,7 +176,7 @@ public:
    * @param p_period - the counter settings, from `pwm_periods()`
    * @pre The timer is powered on.
    */
-  void period(pwm_period p_period) noexcept
+  void period(counter_period p_period) noexcept
   {
     m_reg->prescale_register = p_period.prescaler - 1U;
     m_reg->auto_reload_register = p_period.reload - 1U;
@@ -188,10 +188,10 @@ public:
    * PSC and ARR are preloaded, so after `period()` this is the new period,
    * from the next period on.
    *
-   * @return pwm_period - the prescaler and reload
+   * @return counter_period - the prescaler and reload
    * @pre The timer is powered on.
    */
-  [[nodiscard]] pwm_period read_period() const noexcept
+  [[nodiscard]] counter_period read_period() const noexcept
   {
     return { .prescaler = (m_reg->prescale_register & 0xFFFFU) + 1U,
              .reload = (m_reg->auto_reload_register & 0xFFFFU) + 1U };

@@ -187,7 +187,7 @@ private:
  *
  * A conversion starts on an ADC clock edge, so if the sample period isn't a
  * whole number of ADC clock cycles, each sample can be up to one cycle away
- * from its exact time. This doesn't add up over a read.
+ * from its exact time.
  *
  * Each conversion connects the pin to the converter for a while before
  * measuring it. At slower rates the stream makes that time longer, up to 239.5

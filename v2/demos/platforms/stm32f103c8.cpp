@@ -260,8 +260,9 @@ hal::static_ref<hal::adc16> adc()
 
 hal::static_ref<hal::stream_adc16> stream_adc()
 {
+  using namespace mp_units::si::unit_symbols;
   static hal::stm32f1::adc::stream stream(
-    *adc1(), hal::stm32f1::adc_pins::pb0, 10'000 * hal::hertz::unit);
+    *adc1(), hal::stm32f1::adc_pins::pb0, 10 * kHz);
   return stream;
 }
 

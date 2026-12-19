@@ -28,6 +28,8 @@ import hal.util;
 
 void application()
 {
+  using namespace mp_units::si::unit_symbols;
+
   auto console = resources::console();
   auto adc = resources::stream_adc();
 
@@ -35,10 +37,10 @@ void application()
   static std::array<std::array<hal::u16, 1000>, 2> blocks{};
   hal::u32 given = 0;
 
-  adc->rate(20'000 * hal::hertz::unit);
+  adc->rate(20 * kHz);
   hal::print<64>(*console,
                  "Stream ADC demo: %" PRIu32 " samples per second\n",
-                 adc->rate().numerical_value_in(hal::hertz::unit));
+                 adc->rate().numerical_value_in(Hz));
 
   // Never returns an empty block, so this goes on forever. One block fills
   // while the lambda works on the other.

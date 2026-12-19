@@ -201,14 +201,15 @@ void wait_ticks(steady_clock& p_clock, u64 p_ticks)
 }
 
 /**
- * @brief A stream's pin, checked to be free and on an ADC with DMA
+ * @brief Check that a stream can use an ADC and a pin
  *
  * Runs before the stream claims its timer, so nothing needs undoing.
  *
+ * @return adc_pins - `p_pin`, so a constructor can check while initializing
  * @throws hal::operation_not_supported - if `p_id` isn't `adc1`
  * @throws hal::device_or_resource_busy - if the pin is claimed
  */
-adc_pins free_dma_pin(peripheral p_id, adc_pins p_pin)
+adc_pins check_adc_pin(peripheral p_id, adc_pins p_pin)
 {
   if (p_id != peripheral::adc1) {
     throw hal::operation_not_supported(nullptr);
@@ -336,7 +337,7 @@ u16 adc::channel::driver_read()
 adc::stream::stream(hal::ref<adc> p_manager, adc_pins p_pin, hal::hertz p_rate)
   : m_manager(p_manager)
   , m_dma(dma_request::adc1, &handle_interrupt)
-  , m_pin(free_dma_pin(p_manager->m_id, p_pin))
+  , m_pin(check_adc_pin(p_manager->m_id, p_pin))
   // The last call that can throw, so nothing needs undoing after it
   , m_timer_index(claim_timer(peripheral::timer3))
   , m_timer(timer_address(m_timer_index))

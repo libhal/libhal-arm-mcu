@@ -29,8 +29,8 @@ import :pwm;
 
 namespace hal::stm32f1 {
 namespace {
-hal::stm32_generic::pwm_period period_for(peripheral p_id,
-                                          hal::hertz p_frequency)
+hal::stm32_generic::counter_period period_for(peripheral p_id,
+                                              hal::hertz p_frequency)
 {
   return hal::stm32_generic::pwm_periods(
     { .clock_hz =

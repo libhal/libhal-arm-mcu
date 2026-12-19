@@ -53,7 +53,7 @@ public:
    * @param p_period - the counter settings, from `pwm_periods()`
    * @pre The timer is powered on and stopped.
    */
-  void period(pwm_period p_period) noexcept
+  void period(counter_period p_period) noexcept
   {
     m_reg->prescale_register = p_period.prescaler - 1U;
     m_reg->auto_reload_register = p_period.reload - 1U;

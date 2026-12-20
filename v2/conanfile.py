@@ -43,7 +43,6 @@ class libhal_arm_mcu_conan(ConanFile):
         "use_picolibc": [True, False],
         "use_default_linker_script": [True, False],
         "replace_std_terminate": [True, False],
-        "use_semihosting": [True, False],
     }
     default_options = {
         "platform": "ANY",
@@ -51,7 +50,6 @@ class libhal_arm_mcu_conan(ConanFile):
         "use_picolibc": True,
         "use_default_linker_script": True,
         "replace_std_terminate": True,
-        "use_semihosting": True,
     }
     options_description = {
         "platform": "Specifies which platform to provide binaries and build information for",
@@ -59,7 +57,6 @@ class libhal_arm_mcu_conan(ConanFile):
         "use_picolibc": "Use picolibc as the libc runtime for ARM GCC. Note: ARM's LLVM fork always uses picolibc and ignores this option.",
         "use_default_linker_script": "Enable automatic linker script selection based on the specified platform",
         "replace_std_terminate": "Replace the default std::terminate handler to reduce binary size by avoiding verbose text rendering",
-        "use_semihosting": "Enables semihosting support, allowing the MCU to perform host based I/O like writing to stdout or reading from files via the debug port. With LLVM from arm-toolchain, semihosting is enabled via the compiler and must be disabled via a build profile option and not this option.",
     }
 
     @property

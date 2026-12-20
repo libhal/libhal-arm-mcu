@@ -363,6 +363,24 @@ like to use for the debugging session.
 > the argument OR you can enter `monitor arm semihosting enable` in GDB and
 > then continue debugging using the `continue` command.
 
+### Semihosting
+
+Semihosting sends `printf` output and the program's exit code to your computer
+through the debugger. libhal-arm-mcu doesn't use it, and the LLVM toolchain
+doesn't link it by default. To use it in your application, turn on the
+toolchain's `use_semihosting` option for the build context:
+
+```bash
+conan build . -pr:a hal/tc/llvm -pr hal/mcu/stm32f103c8 -o:b "llvm-toolchain/*:use_semihosting=True"
+```
+
+> [!WARNING]
+> Each semihosting call is a `bkpt 0xAB` instruction. With no debugger
+> attached, the processor takes a hard fault on it and the program stops. Only
+> use semihosting in programs that always run under a debugger, such as
+> pyOCD started with `--semihost` as above, or under an emulator like QEMU
+> (`-semihosting-config enable=on,target=native`).
+
 ### Using OpenOCD
 
 Coming soon... (its more complicated)

@@ -240,6 +240,8 @@ hal::static_ref<hal::serial> console()
   static std::array<hal::byte, 128> receive_buffer{};
   static hal::stm32f1::usart usart1(hal::stm32f1::peripheral::usart1,
                                     receive_buffer);
+  // std::printf() and the rest of stdout go out of the console too.
+  hal::cortex_m::connect_stdio(usart1);
   return usart1;
 }
 

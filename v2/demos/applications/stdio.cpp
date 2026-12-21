@@ -25,14 +25,34 @@ import hal;
 
 void application()
 {
-  // Creating the console also connects stdout to it.
+  // Creating the console also connects stdin, stdout and stderr to it.
   [[maybe_unused]] auto console = resources::console();
 
   std::uint32_t count = 0;
   while (true) {
-    using namespace std::chrono_literals;
-    std::printf("Hello from printf: %" PRIu32 "\n", count);
+    // No '\n' here: stdout sends the prompt when getchar() waits for input.
+    std::printf("[%" PRIu32 "] Type a line: ", count);
+
+    std::array<char, 64> line{};
+    std::size_t length = 0;
+    while (true) {
+      int const character = std::getchar();
+      bool const end_of_line = (character == '\r' or character == '\n');
+      // Skip the '\n' of a "\r\n" ending, and empty lines.
+      if (end_of_line and length == 0) {
+        continue;
+      }
+      if (end_of_line) {
+        break;
+      }
+      if (length < line.size()) {
+        line[length] = static_cast<char>(character);
+        length++;
+      }
+    }
+
+    std::printf("\nYou typed: %.*s\n", static_cast<int>(length), line.data());
+    std::fputs("stderr works too\n", stderr);
     count++;
-    hal::sleep_for(1s);
   }
 }

@@ -12,55 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Throws an exception that nothing catches. The terminate handler prints the
-// calls that led to it, which llvm-symbolizer turns into file and line
-// numbers:
+// Throws an exception that nothing catches. The terminate handler in main.cpp
+// prints the calls that led to it, which llvm-symbolizer turns into file and
+// line numbers:
 //
-//   llvm-symbolizer --obj=stacktrace.elf --inlines 0x08001a3e 0x080020f2 ...
+//   llvm-symbolizer --obj=stacktrace.elf --inlines 0x8001a3e 0x80020f2 ...
 
 module arm_mcu_demos;
 
-import std;
-
 import hal;
-import hal.arm_mcu;
-import hal.util;
 
 namespace {
-using namespace std::string_view_literals;
-
-void write_hex(hal::serial& p_console, hal::uptr p_value)
-{
-  constexpr std::string_view digits = "0123456789abcdef";
-  constexpr std::size_t nibbles = sizeof(p_value) * 2;
-  std::array<char, nibbles + 2> text{ '0', 'x' };
-  for (std::size_t index = 0; index < nibbles; index++) {
-    auto const shift = ((nibbles - 1) - index) * 4;
-    text[index + 2] = digits[(p_value >> shift) & 0xF];
-  }
-  hal::write(p_console, std::string_view(text.data(), text.size()));
-}
-
-void print_stacktrace()
-{
-  // Taken first, so the printing below doesn't change it
-  std::array<hal::uptr, 32> buffer{};
-  auto const calls = hal::cortex_m::stacktrace(buffer);
-
-  auto console = resources::console();
-  hal::write(*console, "\nstd::terminate() was called from:\n"sv);
-  for (auto const address : calls) {
-    hal::write(*console, "  "sv);
-    write_hex(*console, address);
-    hal::write(*console, "\n"sv);
-  }
-
-  // Halt. The loop's body stays empty: the compiler may delete a loop that
-  // has statements but no side effects, even `continue;`.
-  while (true) {
-  }
-}
-
 // Each level does something after its call, so the compiler can't turn the
 // call into a jump, which would leave that level out of the trace.
 int volatile levels_returned = 0;
@@ -85,6 +47,5 @@ int volatile levels_returned = 0;
 
 void application()
 {
-  std::set_terminate(print_stacktrace);
   run_control_loop();
 }

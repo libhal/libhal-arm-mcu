@@ -88,7 +88,7 @@ int flush_output(FILE* /* p_file */) noexcept
     return EOF;
   }
   if (not pending.empty()) {
-    stdio_serial->write(mem::scatter_span<hal::byte const>{ pending });
+    stdio_serial->write({ pending });
   }
   return 0;
 }
@@ -121,8 +121,12 @@ int get_stdin(FILE* /* p_file */) noexcept
 
   auto const buffer = stdio_serial->receive_buffer();
   auto const count = stdio_serial->receive_count();
-  // Unsigned subtraction stays correct when the count wraps.
-  if (count - stdin_position > buffer.size()) {
+  // When more bytes arrived than the buffer holds, the newest overwrote the
+  // oldest, and only the last buffer.size() bytes are still there. Skip ahead
+  // to the oldest of those. Unsigned math keeps this right when the counts
+  // wrap.
+  auto const unread = count - stdin_position;
+  if (unread > buffer.size()) {
     stdin_position = count - buffer.size();
   }
   auto const byte = buffer[stdin_position];

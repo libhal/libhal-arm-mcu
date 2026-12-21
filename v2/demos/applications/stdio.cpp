@@ -30,7 +30,6 @@ void application()
 
   std::uint32_t count = 0;
   while (true) {
-    // No '\n' here: stdout sends the prompt when getchar() waits for input.
     std::printf("[%" PRIu32 "] Type a line: ", count);
 
     std::array<char, 64> line{};

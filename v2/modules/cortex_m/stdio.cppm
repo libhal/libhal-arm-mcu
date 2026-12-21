@@ -43,10 +43,9 @@ namespace {
  * `std::getchar()`, `std::scanf()` and anything else that reads `stdin` reads
  * from it. Before it, writes fail and their output is lost, and reads fail.
  *
- * - `stdout` is line buffered, like a terminal on a desktop: its output goes
- *   out at each `'\n'`, when its 64 byte buffer is full, on
- *   `std::fflush(stdout)`, and before `stdin` waits for input.
- * - `stderr` is unbuffered: each character goes out at once.
+ * - `stdout` and `stderr` are unbuffered: each character is written to the
+ *   port at once, so output before a fault isn't lost. A serial driver that
+ *   gains from larger writes can collect the bytes itself.
  * - Reading `stdin` waits until a byte arrives, sleeping between checks with
  *   `hal::sleep_for()`. It returns the port's received bytes in order,
  *   starting with the oldest still in its receive buffer. If more arrived
@@ -72,39 +71,7 @@ export void connect_stdio(hal::static_ref<hal::serial> p_serial)
 #if defined(__PICOLIBC__)
 namespace hal::cortex_m {
 namespace {
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-std::array<hal::byte, 64> stdout_buffer{};
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-hal::usize stdout_length = 0;
-
-int flush_stdout(FILE* /* p_file */) noexcept
-{
-  auto const pending =
-    std::span<hal::byte const>(stdout_buffer).first(stdout_length);
-  stdout_length = 0;
-  if (stdio_serial == nullptr) {
-    return EOF;
-  }
-  if (not pending.empty()) {
-    stdio_serial->write(mem::scatter_span<hal::byte const>{ pending });
-  }
-  return 0;
-}
-
-int put_stdout(char p_character, FILE* p_file) noexcept
-{
-  if (stdio_serial == nullptr) {
-    return EOF;
-  }
-  stdout_buffer[stdout_length] = static_cast<hal::byte>(p_character);
-  stdout_length++;
-  if (p_character == '\n' or stdout_length == stdout_buffer.size()) {
-    flush_stdout(p_file);
-  }
-  return static_cast<unsigned char>(p_character);
-}
-
-int put_stderr(char p_character, FILE* /* p_file */) noexcept
+int put_output(char p_character, FILE* /* p_file */) noexcept
 {
   if (stdio_serial == nullptr) {
     return EOF;
@@ -120,9 +87,6 @@ int get_stdin(FILE* /* p_file */) noexcept
   if (stdio_serial == nullptr) {
     return _FDEV_ERR;
   }
-  // Show a prompt before waiting for the answer to it.
-  flush_stdout(nullptr);
-
   while (stdio_serial->receive_count() == stdin_position) {
     using namespace std::chrono_literals;
     hal::sleep_for(1ms);
@@ -149,17 +113,11 @@ FILE stdin_stream = {
   .get = get_stdin,
   .flush = nullptr,
 };
-FILE stdout_stream = {
+// stdout and stderr behave the same, so they share one FILE.
+FILE output_stream = {
   .unget = 0,
   .flags = _FDEV_SETUP_WRITE,
-  .put = put_stdout,
-  .get = nullptr,
-  .flush = flush_stdout,
-};
-FILE stderr_stream = {
-  .unget = 0,
-  .flags = _FDEV_SETUP_WRITE,
-  .put = put_stderr,
+  .put = put_output,
   .get = nullptr,
   .flush = nullptr,
 };
@@ -173,7 +131,7 @@ extern "C"
   // here: otherwise using one of the others would link that file and its
   // stdout too.
   [[gnu::weak]] FILE* const stdin = &hal::cortex_m::stdin_stream;
-  [[gnu::weak]] FILE* const stdout = &hal::cortex_m::stdout_stream;
-  [[gnu::weak]] FILE* const stderr = &hal::cortex_m::stderr_stream;
+  [[gnu::weak]] FILE* const stdout = &hal::cortex_m::output_stream;
+  [[gnu::weak]] FILE* const stderr = &hal::cortex_m::output_stream;
 }
 #endif

@@ -242,12 +242,13 @@ edge_triggered_interrupt::edge_triggered_interrupt(pin p_pin,
                                                    settings const& p_settings)
   : m_pin(p_pin)
 {
-  // Another port's pin can hold the line. Check the line before claiming the
-  // pin, so this throws before it has claimed anything. claim_pin() then
-  // checks that the pin exists, which keeps the line's index in range.
-  throw_if_claimed(claimed_lines, m_pin.pin, this);
+  // claim_pin() checks that the pin exists, which keeps the line's index in
+  // range. Another port's pin can hold the line.
   claim_pin(m_pin);
-  claimed_lines[m_pin.pin] = true;
+  if (not try_claim(claimed_lines, m_pin.pin)) {
+    release_pin(m_pin);
+    throw hal::device_or_resource_busy(this);
+  }
 
   reset_pin(m_pin);
   if (p_resistor == pin_resistor::pull_up) {
@@ -258,9 +259,13 @@ edge_triggered_interrupt::edge_triggered_interrupt(pin p_pin,
     configure_pin(m_pin, input_float);
   }
 
-  // configure_pin() powered on AFIO, which selects the line's port
-  bit_modify(alternative_function_io->exticr[m_pin.pin / 4U])
-    .insert(port_select_mask(m_pin.pin), static_cast<u32>(m_pin.port - 'A'));
+  // configure_pin() powered on AFIO, which selects the line's port. Masked:
+  // the register selects the ports of 3 other lines.
+  {
+    hal::cortex_m::interrupt_mask_guard const masked;
+    bit_modify(alternative_function_io->exticr[m_pin.pin / 4U])
+      .insert(port_select_mask(m_pin.pin), static_cast<u32>(m_pin.port - 'A'));
+  }
 
   driver_configure(p_settings);
 
@@ -272,16 +277,20 @@ edge_triggered_interrupt::edge_triggered_interrupt(pin p_pin,
 edge_triggered_interrupt::~edge_triggered_interrupt()
 {
   driver_clear_trigger();
-  auto const line = bit_mask::from(m_pin.pin);
-  bit_modify(exti->rising_trigger).clear(line);
-  bit_modify(exti->falling_trigger).clear(line);
-  exti->pending = 1U << m_pin.pin;  // Writing 1 clears the pending bit
+  {
+    // Masked: every line shares these registers and claimed_lines
+    hal::cortex_m::interrupt_mask_guard const masked;
+    auto const line = bit_mask::from(m_pin.pin);
+    bit_modify(exti->rising_trigger).clear(line);
+    bit_modify(exti->falling_trigger).clear(line);
+    exti->pending = 1U << m_pin.pin;  // Writing 1 clears the pending bit
 
-  claimed_lines[m_pin.pin] = false;
-  // A shared interrupt stays on while another of its lines is in use
-  auto const interrupt = interrupt_for(m_pin.pin);
-  if ((claimed_lines.to_ulong() & interrupt.lines) == 0) {
-    cortex_m::disable_interrupt(interrupt.request);
+    claimed_lines[m_pin.pin] = false;
+    // A shared interrupt stays on while another of its lines is in use
+    auto const interrupt = interrupt_for(m_pin.pin);
+    if ((claimed_lines.to_ulong() & interrupt.lines) == 0) {
+      cortex_m::disable_interrupt(interrupt.request);
+    }
   }
 
   reset_pin(m_pin);
@@ -296,6 +305,8 @@ void edge_triggered_interrupt::driver_configure(settings const& p_settings)
   // each of rising, falling and both.
   auto const rising = (p_settings.trigger != edge_trigger::falling);
   auto const falling = (p_settings.trigger != edge_trigger::rising);
+  // Masked: every line shares these registers
+  hal::cortex_m::interrupt_mask_guard const masked;
   bit_modify(exti->rising_trigger).insert(line, static_cast<u32>(rising));
   bit_modify(exti->falling_trigger).insert(line, static_cast<u32>(falling));
 }
@@ -311,12 +322,18 @@ void edge_triggered_interrupt::driver_on_trigger(
   // Edges before the callback was registered are lost
   auto const line = bit_mask::from(m_pin.pin);
   exti->pending = 1U << m_pin.pin;  // Writing 1 clears the pending bit
+  // Masked: every line shares this register
+  hal::cortex_m::interrupt_mask_guard const masked;
   bit_modify(exti->interrupt_mask).set(line);
 }
 
 void edge_triggered_interrupt::driver_clear_trigger() noexcept
 {
-  bit_modify(exti->interrupt_mask).clear(bit_mask::from(m_pin.pin));
+  {
+    // Masked: every line shares this register
+    hal::cortex_m::interrupt_mask_guard const masked;
+    bit_modify(exti->interrupt_mask).clear(bit_mask::from(m_pin.pin));
+  }
   callbacks[m_pin.pin] = nullptr;
 }
 }  // namespace hal::stm32f1

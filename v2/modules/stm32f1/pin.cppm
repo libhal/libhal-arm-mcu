@@ -17,6 +17,7 @@ export module hal.arm_mcu.stm32f1:pin;
 import std;
 
 import hal;
+import hal.arm_mcu.cortex_m;
 import hal.util;
 
 import :claim;
@@ -345,6 +346,8 @@ constinit u32 written_swj_config = 0b000U;
 template<hal::bit_mask Field>
 void write_remap(u32 p_value)
 {
+  // Masked: drivers remapping other peripherals change this register too
+  hal::cortex_m::interrupt_mask_guard const masked;
   bit_modify(alternative_function_io->mapr)
     .insert<swj_config>(written_swj_config)
     .template insert<Field>(p_value);
@@ -654,6 +657,7 @@ export void release_jtag_pins()
     power_on(peripheral::afio);
   }
   // Keep SWD, release JTAG's other pins
+  hal::cortex_m::interrupt_mask_guard const masked;
   written_swj_config = 0b010U;
   bit_modify(alternative_function_io->mapr)
     .insert<swj_config>(written_swj_config);
@@ -709,6 +713,8 @@ export void claim_pin(pin p_pin)
 export void release_pin(pin p_pin) noexcept
 {
   if (pin_exists(p_pin)) {
+    // Clearing one bit rewrites the word that holds other pins' claims
+    hal::cortex_m::interrupt_mask_guard const masked;
     claimed_pins[pin_index(p_pin)] = false;
   }
 }
@@ -760,7 +766,11 @@ export void configure_pin(pin p_pin, pin_config_t p_config)
                         .insert<mode>(p_config.MODE)
                         .get();
 
-  bit_modify(config_reg).insert(config_mask(p_pin.pin), config);
+  {
+    // Masked: this register configures 7 other pins of the port
+    hal::cortex_m::interrupt_mask_guard const masked;
+    bit_modify(config_reg).insert(config_mask(p_pin.pin), config);
+  }
 
   // The pin's ODR bit picks pull-up or pull-down for an input, and the
   // starting level for an output. Write it through BSRR, which changes only
@@ -786,6 +796,8 @@ export void reset_pin(pin p_pin) noexcept
     return;
   }
   auto& config_reg = config_register(p_pin);
+  // Masked: this register configures 7 other pins of the port
+  hal::cortex_m::interrupt_mask_guard const masked;
   config_reg = bit_modify(config_reg)
                  .insert(config_mask(p_pin.pin), reset_pin_config)
                  .to<u32>();
@@ -803,6 +815,8 @@ export void activate_mco_pa8(mco_source p_source)
 {
   claim_pin({ .port = 'A', .pin = 8 });
   configure_pin({ .port = 'A', .pin = 8 }, push_pull_alternative_output);
+  // Masked: this register also selects the system clocks
+  hal::cortex_m::interrupt_mask_guard const masked;
   bit_modify(rcc->cfgr).insert<clock_configuration::mco>(value(p_source));
 }
 

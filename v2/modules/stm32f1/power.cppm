@@ -17,6 +17,7 @@ export module hal.arm_mcu.stm32f1:power;
 import std;
 
 import hal;
+import hal.arm_mcu.cortex_m;
 import hal.util;
 
 import :claim;
@@ -157,6 +158,8 @@ export void release(peripheral p_peripheral) noexcept
 {
   auto const index = hal::value(p_peripheral);
   if (index < claimed_peripherals.size()) {
+    // Clearing one bit rewrites the word that holds other claims
+    hal::cortex_m::interrupt_mask_guard const masked;
     claimed_peripherals[index] = false;
   }
 }
@@ -189,6 +192,8 @@ export [[nodiscard]] bool is_claimed(peripheral p_peripheral) noexcept
 export void power_on(peripheral p_peripheral) noexcept
 {
   auto const info = get_enable_register_info(p_peripheral);
+  // Masked: drivers powering other peripherals change this register too
+  hal::cortex_m::interrupt_mask_guard const masked;
   hal::bit_modify(*info.reg).set(info.mask);
 }
 
@@ -203,6 +208,7 @@ export void power_on(peripheral p_peripheral) noexcept
 export void power_off(peripheral p_peripheral) noexcept
 {
   auto const info = get_enable_register_info(p_peripheral);
+  hal::cortex_m::interrupt_mask_guard const masked;
   hal::bit_modify(*info.reg).clear(info.mask);
 }
 
@@ -237,6 +243,7 @@ export [[nodiscard]] bool is_on(peripheral p_peripheral) noexcept
 export void reset_peripheral(peripheral p_peripheral) noexcept
 {
   auto const info = get_reset_register_info(p_peripheral);
+  hal::cortex_m::interrupt_mask_guard const masked;
   hal::bit_modify(*info.reg).set(info.mask);
   hal::bit_modify(*info.reg).clear(info.mask);
 }

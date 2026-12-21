@@ -19,28 +19,30 @@ export module hal.arm_mcu.stm32f1:claim;
 import std;
 
 import hal;
+import hal.arm_mcu.cortex_m;
 
 namespace hal::stm32f1 {
 /**
- * @brief Throw if a resource that drivers claim is already claimed
+ * @brief Claim a resource for one driver, if no driver has claimed it yet
  *
- * Use this on its own when a driver claims more than one resource: check each
- * one first, so the driver throws before it claims anything and never has to
- * release a claim it already made.
+ * Safe to call from any context: interrupts are masked between reading the
+ * bit and setting it, so two claims can't both succeed.
+ *
+ * @pre `p_index` is less than `N`.
  *
  * @param p_claimed - one bit per resource, 1 while a driver has claimed it
- * @param p_index - the resource's bit. An index past the end isn't claimed.
- * @param p_instance - the object to report in the exception
- * @throws hal::device_or_resource_busy - if the resource is claimed
+ * @param p_index - the resource's bit
+ * @return true - the caller now holds the claim
+ * @return false - another driver already held it. Nothing changed.
  */
 template<std::size_t N>
-void throw_if_claimed(std::bitset<N> const& p_claimed,
-                      std::size_t p_index,
-                      void const* p_instance)
+[[nodiscard]] bool try_claim(std::bitset<N>& p_claimed,
+                             std::size_t p_index) noexcept
 {
-  if ((p_index < N) and p_claimed[p_index]) {
-    throw hal::device_or_resource_busy(p_instance);
-  }
+  hal::cortex_m::interrupt_mask_guard const masked;
+  bool const already_claimed = p_claimed[p_index];
+  p_claimed[p_index] = true;
+  return not already_claimed;
 }
 
 /**
@@ -58,8 +60,10 @@ void claim_or_throw(std::bitset<N>& p_claimed,
                     std::size_t p_index,
                     void const* p_instance)
 {
-  throw_if_claimed(p_claimed, p_index, p_instance);
-  p_claimed[p_index] = true;
+  // Thrown after try_claim() unmasks interrupts, so unwinding doesn't have to
+  if (not try_claim(p_claimed, p_index)) {
+    throw hal::device_or_resource_busy(p_instance);
+  }
 }
 }  // namespace hal::stm32f1
 

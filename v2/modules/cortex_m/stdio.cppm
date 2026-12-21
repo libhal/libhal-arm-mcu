@@ -43,9 +43,10 @@ namespace {
  * `std::getchar()`, `std::scanf()` and anything else that reads `stdin` reads
  * from it. Before it, writes fail and their output is lost, and reads fail.
  *
- * - `stdout` and `stderr` are unbuffered: each character is written to the
- *   port at once, so output before a fault isn't lost. A serial driver that
- *   gains from larger writes can collect the bytes itself.
+ * - `stdout` and `stderr` share one 64 byte buffer, so the port gets whole
+ *   lines rather than single bytes. The buffer is written out at each `'\n'`,
+ *   when it's full, on `std::fflush()`, and before `stdin` waits for input.
+ *   Output after the last `'\n'` is lost if the program faults first.
  * - Reading `stdin` waits until a byte arrives, sleeping between checks with
  *   `hal::sleep_for()`. It returns the port's received bytes in order,
  *   starting with the oldest still in its receive buffer. If more arrived
@@ -71,14 +72,37 @@ export void connect_stdio(hal::static_ref<hal::serial> p_serial)
 #if defined(__PICOLIBC__)
 namespace hal::cortex_m {
 namespace {
-int put_output(char p_character, FILE* /* p_file */) noexcept
+// picolibc hands over one character per put() call, so the characters are
+// collected here and written to the port together.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::array<hal::byte, 64> output_buffer{};
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+hal::usize output_length = 0;
+
+int flush_output(FILE* /* p_file */) noexcept
+{
+  auto const pending =
+    std::span<hal::byte const>(output_buffer).first(output_length);
+  output_length = 0;
+  if (stdio_serial == nullptr) {
+    return EOF;
+  }
+  if (not pending.empty()) {
+    stdio_serial->write(mem::scatter_span<hal::byte const>{ pending });
+  }
+  return 0;
+}
+
+int put_output(char p_character, FILE* p_file) noexcept
 {
   if (stdio_serial == nullptr) {
     return EOF;
   }
-  std::array const byte{ static_cast<hal::byte>(p_character) };
-  stdio_serial->write(
-    mem::scatter_span<hal::byte const>{ std::span<hal::byte const>(byte) });
+  output_buffer[output_length] = static_cast<hal::byte>(p_character);
+  output_length++;
+  if (p_character == '\n' or output_length == output_buffer.size()) {
+    flush_output(p_file);
+  }
   return static_cast<unsigned char>(p_character);
 }
 
@@ -87,6 +111,9 @@ int get_stdin(FILE* /* p_file */) noexcept
   if (stdio_serial == nullptr) {
     return _FDEV_ERR;
   }
+  // Show a prompt before waiting for the answer to it.
+  flush_output(nullptr);
+
   while (stdio_serial->receive_count() == stdin_position) {
     using namespace std::chrono_literals;
     hal::sleep_for(1ms);
@@ -113,13 +140,13 @@ FILE stdin_stream = {
   .get = get_stdin,
   .flush = nullptr,
 };
-// stdout and stderr behave the same, so they share one FILE.
+// stdout and stderr share one FILE, so their output stays in order.
 FILE output_stream = {
   .unget = 0,
   .flags = _FDEV_SETUP_WRITE,
   .put = put_output,
   .get = nullptr,
-  .flush = nullptr,
+  .flush = flush_output,
 };
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 }  // namespace

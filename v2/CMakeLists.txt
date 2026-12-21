@@ -114,22 +114,11 @@ target_compile_options(arm-mcu PUBLIC -funwind-tables)
 
 if(LIBHAL_REPLACE_STD_TERMINATE)
     target_link_options(arm-mcu INTERFACE
-        # Override picolibc's default hard fault handler to gracefully handle
-        # semihosting BKPT instructions when no debugger is attached. Without
-        # this, binaries linked with semihosting libraries will hang in an
-        # infinite loop if executed without a debugger. This wrapper detects
-        # BKPT-induced faults, skips the instruction, and allows execution to
-        # continue, enabling test packages to link successfully while
-        # allowing applications to run standalone.
-        -Wl,--wrap=arm_hardfault_isr
         # Override the default standard set/get terminate functions to
         # prevent linking in the original default verbose terminate
         # implementation.
         -Wl,--wrap=_ZSt13set_terminatePFvvE
         -Wl,--wrap=_ZSt13get_terminatev
-
-        -Wl,--wrap=sys_semihost
-        -Wl,--wrap=sys_semihost_get_cmdline
         # Override the terminate handler. This results in a large reduction
         # in binary size since the default terminate handler renders text
         # and that text rendering is expensive.

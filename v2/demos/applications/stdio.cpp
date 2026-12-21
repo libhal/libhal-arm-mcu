@@ -25,9 +25,7 @@ import hal;
 
 void application()
 {
-  // Creating the console also connects stdin, stdout and stderr to it.
-  [[maybe_unused]] auto console = resources::console();
-
+  // initialize_platform() connected stdin, stdout and stderr to the console.
   std::uint32_t count = 0;
   while (true) {
     std::printf("[%" PRIu32 "] Type a line: ", count);

@@ -76,6 +76,7 @@ set(DEMOS
     quadrature_encoder
     spi
     stacktrace
+    stdio
     stream_adc
     timer
     timer_clock

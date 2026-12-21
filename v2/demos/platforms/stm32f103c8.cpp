@@ -328,4 +328,8 @@ void initialize_platform()
   static hal::cortex_m::systick_timer timer(
     hal::stm32f1::frequency(hal::stm32f1::peripheral::cpu));
   static hal::cortex_m::wfi_waiter waiter(timer);
+
+  // std::printf(), std::getchar() and the rest of stdio use the console. It's
+  // constructed after the clocks, since its baud rate depends on them.
+  hal::cortex_m::connect_stdio(resources::console());
 }

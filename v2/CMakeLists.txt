@@ -31,6 +31,7 @@ libhal_add_library(arm-mcu
         modules/cortex_m/interrupt.cppm
         modules/cortex_m/stacktrace.cppm
         modules/cortex_m/startup.cppm
+        modules/cortex_m/stdio.cppm
         modules/cortex_m/system_control.cppm
         modules/cortex_m/systick_timer.cppm
         modules/cortex_m/waiter.cppm

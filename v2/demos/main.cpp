@@ -17,18 +17,58 @@
 import std;
 import arm_mcu_demos;
 import hal;
+import hal.arm_mcu;
 import hal.util;
 
 namespace {
+using namespace std::string_view_literals;
+
 /**
- * @brief Blink the status LED forever: two short blinks, then a pause
+ * @brief Print why the program ended, then blink the status LED forever
  *
- * Busy-waits on the steady clock, since interrupts may not work anymore. Waits
- * count clock ticks in tenths of a second, which takes one 32-bit division
- * instead of converting each duration to ticks.
+ * Prints "Uncaught exception" when a thrown exception found no handler, and
+ * "std::terminate() was called" otherwise, followed by the return addresses
+ * that led here. llvm-symbolizer turns them into file and line numbers:
+ *
+ *   llvm-symbolizer --obj=blinker.elf --inlines 0x8001a3e 0x80020f2 ...
+ *
+ * The LED blinks twice, then pauses. The blinking busy-waits on the steady
+ * clock, since interrupts may not work anymore. Waits count clock ticks in
+ * tenths of a second, which takes one 32-bit division instead of converting
+ * each duration to ticks.
  */
 [[noreturn]] void terminate_handler() noexcept
 {
+  // Getting the console can fail too, which calls this handler again. Only
+  // the first call prints.
+  static bool printed = false;
+  if (not printed) {
+    printed = true;
+
+    // Taken first, so the printing below doesn't change it
+    std::array<hal::uptr, 16> buffer{};
+    auto const calls = hal::cortex_m::stacktrace(buffer);
+
+    auto console = resources::console();
+    if (std::uncaught_exceptions() > 0) {
+      hal::write(*console, "\nUncaught exception, from:\n"sv);
+    } else {
+      hal::write(*console, "\nstd::terminate() was called from:\n"sv);
+    }
+    for (auto const address : calls) {
+      constexpr std::string_view digits = "0123456789abcdef";
+      constexpr std::size_t nibbles = sizeof(address) * 2;
+      // "  0x", the address in hex, "\n"
+      std::array<char, 4 + nibbles + 1> line{ ' ', ' ', '0', 'x' };
+      for (std::size_t index = 0; index < nibbles; index++) {
+        auto const shift = ((nibbles - 1) - index) * 4;
+        line[4 + index] = digits[(address >> shift) & 0xF];
+      }
+      line.back() = '\n';
+      hal::write(*console, std::string_view(line.data(), line.size()));
+    }
+  }
+
   // How long each step lasts, in tenths of a second. The LED turns on for the
   // first step and toggles at each one after it.
   constexpr std::array<hal::u32, 4> step_tenths = { 1, 1, 1, 10 };

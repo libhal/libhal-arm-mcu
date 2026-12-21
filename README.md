@@ -374,6 +374,10 @@ toolchain's `use_semihosting` option for the build context:
 conan build . -pr:a hal/tc/llvm -pr hal/mcu/stm32f103c8 -o:b "llvm-toolchain/*:use_semihosting=True"
 ```
 
+[SEMIHOSTING.md](https://github.com/libhal/llvm-toolchain/blob/main/SEMIHOSTING.md)
+in llvm-toolchain shows other ways to use semihosting, such as linking it into
+only the programs that need it, or checking for a debugger before each call.
+
 > [!WARNING]
 > Each semihosting call is a `bkpt 0xAB` instruction. With no debugger
 > attached, the processor takes a hard fault on it and the program stops. Only

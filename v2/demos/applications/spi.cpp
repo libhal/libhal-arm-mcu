@@ -39,12 +39,11 @@ void application()
     // Selects the device around the transfer.
     spi->transfer({ sent }, { received });
 
-    std::printf("received: %02" PRIX8 " %02" PRIX8 " %02" PRIX8 " %02" PRIX8
-                "\n",
-                received[0],
-                received[1],
-                received[2],
-                received[3]);
+    std::printf("received:");
+    for (auto const byte : received) {
+      std::printf(" %02" PRIX8, byte);
+    }
+    std::printf("\n");
 
     hal::sleep_for(1s);
   }

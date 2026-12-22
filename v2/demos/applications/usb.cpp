@@ -88,8 +88,8 @@ void application()
         (line_coding != last_line_coding)) {
       last_control_lines = control_lines;
       last_line_coding = line_coding;
-      std::printf("dtr = %d, rts = %d, baud = %" PRIu32 ", data bits = %" PRIu8
-                  "\n",
+      std::printf("dtr = %d, rts = %d, "
+                  "baud = %" PRIu32 ", data bits = %" PRIu8 "\n",
                   control_lines.dtr(),
                   control_lines.rts(),
                   line_coding.baud_rate(),

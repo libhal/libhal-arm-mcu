@@ -63,8 +63,9 @@ void application()
     auto const wide_us = microseconds(wide->uptime() - wide_start, wide_hz);
     auto const reference_us =
       microseconds(reference->uptime() - reference_start, reference_hz);
-    std::printf("timer clock %10" PRIu32 " us, wide %10" PRIu32
-                " us, reference %10" PRIu32 " us\n",
+    std::printf("timer clock %10" PRIu32 " us, "
+                "wide %10" PRIu32 " us, "
+                "reference %10" PRIu32 " us\n",
                 static_cast<std::uint32_t>(timer_us),
                 static_cast<std::uint32_t>(wide_us),
                 static_cast<std::uint32_t>(reference_us));

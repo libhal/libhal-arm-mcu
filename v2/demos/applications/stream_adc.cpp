@@ -51,8 +51,9 @@ void application()
       }
       auto const average = static_cast<hal::u32>(sum / p_filled.size());
 
-      std::printf("low: 0x%04" PRIX16 "  high: 0x%04" PRIX16
-                  "  average: 0x%04" PRIX32 "\n",
+      std::printf("low: 0x%04" PRIX16 "  "
+                  "high: 0x%04" PRIX16 "  "
+                  "average: 0x%04" PRIX32 "\n",
                   lowest,
                   highest,
                   average);

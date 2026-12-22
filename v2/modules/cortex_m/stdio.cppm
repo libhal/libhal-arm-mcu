@@ -55,6 +55,10 @@ namespace {
  *
  * Each call replaces the previous port.
  *
+ * Use stdio from one context at a time. It has no lock, so output is garbled or
+ * lost if a thread or an interrupt prints while another is printing. An RTOS
+ * application needs its own lock around its prints, or its own streams.
+ *
  * A program that never uses `stdin`, `stdout` or `stderr` links none of this
  * but what this function stores. An application that defines its own `stdin`,
  * `stdout` and `stderr` replaces these, since they're weak definitions.
@@ -76,32 +80,43 @@ namespace {
 // collected here and written to the port together.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::array<hal::byte, 64> output_buffer{};
+// How much of output_buffer is waiting to be written. Always less than its
+// size, since a full buffer is written out without storing its length. So the
+// index put_output() reads is in bounds even if it interrupted another print.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-hal::usize output_length = 0;
+std::atomic<hal::usize> output_length = 0;
+
+void write_output(hal::usize p_length)
+{
+  output_length.store(0, std::memory_order_relaxed);
+  stdio_serial->write(
+    { std::span<hal::byte const>(output_buffer).first(p_length) });
+}
 
 int flush_output(FILE* /* p_file */) noexcept
 {
-  auto const pending =
-    std::span<hal::byte const>(output_buffer).first(output_length);
-  output_length = 0;
   if (stdio_serial == nullptr) {
     return EOF;
   }
-  if (not pending.empty()) {
-    stdio_serial->write({ pending });
+  auto const length = output_length.load(std::memory_order_relaxed);
+  if (length != 0) {
+    write_output(length);
   }
   return 0;
 }
 
-int put_output(char p_character, FILE* p_file) noexcept
+int put_output(char p_character, FILE* /* p_file */) noexcept
 {
   if (stdio_serial == nullptr) {
     return EOF;
   }
-  output_buffer[output_length] = static_cast<hal::byte>(p_character);
-  output_length++;
-  if (p_character == '\n' or output_length == output_buffer.size()) {
-    flush_output(p_file);
+  auto const index = output_length.load(std::memory_order_relaxed);
+  output_buffer[index] = static_cast<hal::byte>(p_character);
+  auto const length = index + 1;
+  if (p_character == '\n' or length == output_buffer.size()) {
+    write_output(length);
+  } else {
+    output_length.store(length, std::memory_order_relaxed);
   }
   return static_cast<unsigned char>(p_character);
 }

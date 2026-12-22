@@ -53,7 +53,8 @@ namespace {
  *   than the buffer holds, the oldest were lost, and reading continues at the
  *   oldest byte still there.
  *
- * Each call replaces the previous port.
+ * Each call replaces the previous port. Connecting the same port again does
+ * nothing.
  *
  * Use stdio from one context at a time. It has no lock, so output is garbled or
  * lost if a thread or an interrupt prints while another is printing. An RTOS
@@ -67,6 +68,10 @@ namespace {
  */
 export void connect_stdio(hal::static_ref<hal::serial> p_serial)
 {
+  if (stdio_serial == &p_serial.get()) {
+    // Starting over would make stdin repeat bytes it has already returned
+    return;
+  }
   stdio_serial = &p_serial.get();
   stdin_position = 0;
 }

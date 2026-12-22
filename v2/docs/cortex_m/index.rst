@@ -15,7 +15,7 @@ Cortex M APIs
    * - Interrupts and control
      - :doc:`Interrupts <interrupt>`, :doc:`System control <system_control>`
    * - Startup and diagnostics
-     - :doc:`Startup <startup>`, :doc:`Stacktrace <stacktrace>`
+     - :doc:`Startup <startup>`, :doc:`Stacktrace <stacktrace>`, :doc:`Standard I/O <stdio>`
 
 .. toctree::
    :hidden:
@@ -25,6 +25,7 @@ Cortex M APIs
    interrupt
    stacktrace
    startup
+   stdio
    system_control
    systick_timer
    waiter

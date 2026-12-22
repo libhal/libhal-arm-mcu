@@ -12,41 +12,37 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-name: ✅ CI v2
+name: ✅ CI
 
-# Checks v2/ (libhal 5, C++ modules, LLVM 23). library_test.yml and
-# demos_test.yml check v1/.
+# Checks v2/ (libhal 5, C++ modules, LLVM 23) here, and calls library_test.yml
+# and demos_test.yml to check v1/.
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - "v2/**"
-      - ".github/workflows/v2.yml"
-      - ".pre-commit-config.yaml"
-      - ".cspell.json"
   push:
     branches:
       - main
-    paths:
-      - "v2/**"
-      - ".github/workflows/v2.yml"
-      - ".pre-commit-config.yaml"
-      - ".cspell.json"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Path filtering is done here rather than with `on.<event>.paths` because a
+  # workflow skipped by a path filter never reports its checks, leaving
+  # required status checks stuck in "pending".
   changes:
-    name: Detect source changes
+    name: 🔍 Detect changes
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read
     outputs:
-      library: ${{ steps.filter.outputs.library }}
-      demos: ${{ steps.filter.outputs.demos }}
+      v1_library: ${{ steps.filter.outputs.v1_library }}
+      v1_demos: ${{ steps.filter.outputs.v1_demos }}
+      v2_lint: ${{ steps.filter.outputs.v2_lint }}
+      v2_library: ${{ steps.filter.outputs.v2_library }}
+      v2_demos: ${{ steps.filter.outputs.v2_demos }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -54,17 +50,44 @@ jobs:
         with:
           base: ${{ github.event_name == 'push' && github.event.before || '' }}
           filters: |
-            library:
+            v1_library:
+              - 'v1/{src,linker_scripts,include,tests,test_package}/**'
+              - 'v1/{CMakeLists.txt,conanfile.py}'
+              - '.github/workflows/{library_test,deploy_with_cache}.yml'
+            v1_demos:
+              - 'v1/demos/**'
+              - '.github/workflows/demos_test.yml'
+            v2_lint:
+              - 'v2/**'
+              - '.pre-commit-config.yaml'
+              - '.cspell.json'
+              - '.github/workflows/ci.yml'
+            v2_library:
+              - '.github/workflows/ci.yml'
               - 'v2/{modules,src,include,tests,test_package}/**/*.{c,cc,cpp,cxx,cppm,h,hh,hpp,hxx,inc,inl,s,S,asm,ld,cmake}'
               - 'v2/{CMakeLists.txt,conanfile.py}'
               - 'v2/test_package/{CMakeLists.txt,conanfile.py}'
               - 'v2/{cmake,linker_scripts}/**'
-            demos:
+            v2_demos:
               - 'v2/demos/**/*.{c,cc,cpp,cxx,cppm,h,hh,hpp,hxx,inc,inl,s,S,asm,ld,cmake}'
               - 'v2/demos/**/{CMakeLists.txt,conanfile.py}'
 
+  v1_library:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.v1_library == 'true' }}
+    uses: ./.github/workflows/library_test.yml
+    secrets: inherit
+
+  v1_demos:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.v1_demos == 'true' }}
+    uses: ./.github/workflows/demos_test.yml
+    secrets: inherit
+
   # Formatting, spelling and whitespace for v2/, from .pre-commit-config.yaml
-  pre-commit:
+  v2_lint:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.v2_lint == 'true' }}
     name: 🧹 Lint
     runs-on: ubuntu-latest
     steps:
@@ -75,9 +98,9 @@ jobs:
       - uses: pre-commit/action@v3.0.1
 
   # Builds the package on a host and runs its unit tests and test_package.
-  host:
+  v2_host:
     needs: changes
-    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.library == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.v2_library == 'true' }}
     uses: libhal/ci/.github/workflows/package_and_upload.yml@5.x.y
     with:
       name: 🐉 LLVM 🐧 Linux x86_64
@@ -92,9 +115,9 @@ jobs:
 
   # Builds the package for a real MCU, then the demos against it. The package
   # is created as libhal-arm-mcu/latest, which is what the demos require.
-  demos:
+  v2_demos:
     needs: changes
-    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.library == 'true' || needs.changes.outputs.demos == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.v2_library == 'true' || needs.changes.outputs.v2_demos == 'true' }}
     name: 🐉 LLVM demos ${{ matrix.platform }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -126,3 +149,23 @@ jobs:
           conan build v2/demos
           -pr:a hal/tc/llvm-23 -pr:h hal/mcu/${{ matrix.platform }}
           --build=missing
+
+  # Single status check for branch protection. Passes when every needed job
+  # either succeeded or was skipped because its files were untouched.
+  ci_status:
+    name: ✅ CI Status
+    if: always()
+    needs:
+      - changes
+      - v1_library
+      - v1_demos
+      - v2_lint
+      - v2_host
+      - v2_demos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        if: >-
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled')
+        run: exit 1

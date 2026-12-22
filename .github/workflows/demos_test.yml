@@ -2,18 +2,8 @@ name: ✅ Test Build Demos
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - "v1/demos/**"
-  push:
-    paths:
-      - "v1/demos/**"
-    branches:
-      - main
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # ci.yml calls this when the files it checks change
+  workflow_call:
 
 jobs:
   demo_check_lpc4074:

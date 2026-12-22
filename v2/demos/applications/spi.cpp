@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+module;
+
+#include <cinttypes>
+
 module arm_mcu_demos;
 
 import std;
@@ -35,11 +39,12 @@ void application()
     // Selects the device around the transfer.
     spi->transfer({ sent }, { received });
 
-    std::printf("received: %02X %02X %02X %02X\n",
-                static_cast<unsigned>(received[0]),
-                static_cast<unsigned>(received[1]),
-                static_cast<unsigned>(received[2]),
-                static_cast<unsigned>(received[3]));
+    std::printf("received: %02" PRIX8 " %02" PRIX8 " %02" PRIX8 " %02" PRIX8
+                "\n",
+                received[0],
+                received[1],
+                received[2],
+                received[3]);
 
     hal::sleep_for(1s);
   }

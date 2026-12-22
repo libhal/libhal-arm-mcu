@@ -25,11 +25,11 @@ import hal.util;
 namespace {
 void print_can_message(hal::can_message const& p_message)
 {
-  std::printf("Received { id: 0x%" PRIX32 ", length: %u, payload: [ ",
+  std::printf("Received { id: 0x%" PRIX32 ", length: %" PRIu8 ", payload: [ ",
               p_message.id,
-              static_cast<unsigned>(p_message.length));
+              p_message.length);
   for (hal::usize i = 0; i < p_message.length; i++) {
-    std::printf("0x%02X ", static_cast<unsigned>(p_message.payload[i]));
+    std::printf("0x%02" PRIX8 " ", p_message.payload[i]);
   }
   std::printf("] }\n");
 }

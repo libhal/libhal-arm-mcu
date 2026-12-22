@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+module;
+
+#include <cinttypes>
+
 module arm_mcu_demos;
 
 import std;
@@ -32,7 +36,7 @@ void application()
     // 0x00-0x07 and 0x78-0x7F are reserved addresses.
     for (hal::byte address = 0x08; address < 0x78; address++) {
       if (hal::probe(*i2c, address)) {
-        std::printf(" 0x%02X", static_cast<unsigned>(address));
+        std::printf(" 0x%02" PRIX8, address);
       }
     }
     std::printf("\n");

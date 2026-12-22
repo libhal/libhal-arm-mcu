@@ -235,12 +235,25 @@ hal::static_ref<hal::usb::interrupt_out_endpoint> usb_interrupt_out_endpoint()
     &hal::stm32f1::usb::interrupt_endpoints::out);
 }
 
-hal::static_ref<hal::serial> console()
+namespace {
+hal::static_ref<hal::stm32f1::usart> console_usart()
 {
   static std::array<hal::byte, 128> receive_buffer{};
   static hal::stm32f1::usart usart1(hal::stm32f1::peripheral::usart1,
                                     receive_buffer);
   return usart1;
+}
+}  // namespace
+
+hal::static_ref<hal::serial> console()
+{
+  return console_usart();
+}
+
+hal::static_ref<hal::serial_interrupt> console_interrupt()
+{
+  static hal::stm32f1::usart::interrupt interrupt(console_usart());
+  return interrupt;
 }
 
 hal::static_ref<hal::stm32f1::adc> adc1()

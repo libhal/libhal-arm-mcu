@@ -99,6 +99,8 @@ constexpr u32 channel_flags = 0b1111;
 constexpr u32 bits_per_channel = 4;
 /// The transfer complete flag (TCIF), within a channel's flags
 constexpr u32 transfer_complete_flag = 0b0010;
+/// The half transfer flag (HTIF), within a channel's flags
+constexpr u32 half_transfer_flag = 0b0100;
 
 [[nodiscard]] u32 flag_shift(u8 p_index)
 {
@@ -350,6 +352,29 @@ void dma_channel::receive_circular(u32 const volatile& p_register,
         nullptr);
   // start() threw if the buffer is longer than max_dma_length, so it fits.
   m_circular_length = static_cast<u16>(p_buffer.size());
+}
+
+void dma_channel::interrupt_each_half(cortex_m::interrupt_pointer p_handler)
+{
+  // The channel sets this flag in the middle of every lap, even while nothing
+  // asks for it. Forget an old one, so it doesn't interrupt right away.
+  clear_flags(m_index, half_transfer_flag);
+  // The handler is in place before the first interrupt it's needed for
+  cortex_m::enable_interrupt(interrupt_for(m_index), p_handler);
+  hal::bit_modify(m_registers->configuration)
+    .set<dma::half_transfer_interrupt_enable>();
+}
+
+void dma_channel::interrupt_each_lap()
+{
+  hal::bit_modify(m_registers->configuration)
+    .clear<dma::half_transfer_interrupt_enable>();
+  cortex_m::enable_interrupt(interrupt_for(m_index), channel_isrs[m_index]);
+}
+
+void dma_channel::handle_interrupt(dma_request p_request)
+{
+  handle_channel_interrupt(channel_index(p_request));
 }
 
 void dma_channel::transmit(u32 volatile& p_register,

@@ -18,6 +18,7 @@ import std;
 
 import hal;
 import hal.util;
+import hal.arm_mcu.cortex_m;
 
 namespace hal::stm32_generic {
 /// @cond INTERNAL
@@ -26,6 +27,13 @@ namespace status_reg {
 /// Indicates if the transmit data register is empty and can be loaded with
 /// another byte.
 constexpr auto transit_empty = hal::bit_mask::from<7>();
+
+/// Indicates that a received byte is waiting in the data register
+constexpr auto receive_not_empty = hal::bit_mask::from<5>();
+
+/// Indicates that the receive line has been idle for one frame since the last
+/// byte. Cleared by reading the status register, then the data register.
+constexpr auto idle = hal::bit_mask::from<4>();
 }  // namespace status_reg
 
 /// Namespace for the control registers (CR1, CR3) bit masks and predefined
@@ -38,6 +46,9 @@ constexpr auto usart_enable = hal::bit_mask::from<13>();
 
 /// Enables DMA receiver (CR3)
 constexpr auto dma_receiver_enable = hal::bit_mask::from<6>();
+
+/// Raise the USART's interrupt while the idle status is set (CR1)
+constexpr auto idle_interrupt_enable = hal::bit_mask::from<4>();
 
 /// This bit enables the transmitter. (CR1)
 constexpr auto transmitter_enable = hal::bit_mask::from<3>();
@@ -161,6 +172,8 @@ public:
    * @throws hal::operation_not_supported - if the baud rate can't be reached
    * from `p_frequency` (see `compute_usart_brr()`). The peripheral is left
    * as it was.
+   *
+   * The idle interrupt stays enabled or disabled, as it was.
    */
   void configure(hal::serial::settings const& p_settings,
                  hal::hertz p_frequency)
@@ -169,7 +182,10 @@ public:
     auto const brr = compute_usart_brr(p_frequency, p_settings.baud_rate);
 
     auto& uart_reg = reg();
-    uart_reg.control1 = control_reg::control_settings1;
+    uart_reg.control1 =
+      control_reg::control_settings1 |
+      (uart_reg.control1 &
+       hal::bit_value(0U).set<control_reg::idle_interrupt_enable>().get());
 
     // NOTE: We leave control settings 2 alone as it is for features beyond
     //       basic UART such as USART clock, USART port network (LIN), and
@@ -224,6 +240,51 @@ public:
   [[nodiscard]] u32 volatile* data_register()
   {
     return &reg().data;
+  }
+
+  /**
+   * @brief Raise the USART's interrupt each time the receive line goes idle
+   *
+   * The line is idle once it has been quiet for one frame after a byte. An idle
+   * line from before this call is forgotten.
+   *
+   * The interrupt handler must call `take_idle()`, or it runs again at once.
+   */
+  void enable_idle_interrupt()
+  {
+    std::ignore = take_idle();
+    bit_modify(reg().control1).set<control_reg::idle_interrupt_enable>();
+  }
+
+  /// Stop raising the USART's interrupt when the receive line goes idle
+  void disable_idle_interrupt()
+  {
+    bit_modify(reg().control1).clear<control_reg::idle_interrupt_enable>();
+  }
+
+  /**
+   * @brief Check whether the receive line has gone idle, and clear the status
+   *
+   * @return true - the line went idle since the last call
+   */
+  [[nodiscard]] bool take_idle()
+  {
+    auto& uart_reg = reg();
+    // Reading the status register and then the data register clears the idle
+    // status, but the DMA reads the data register too. If a byte arrives in
+    // between, reading it here could take it away from the DMA. So keep that
+    // gap to a few cycles, by not letting another interrupt run in it.
+    hal::cortex_m::interrupt_mask_guard const masked;
+    auto const status = uart_reg.status;
+    if (not bit_is_set<status_reg::idle>(status)) {
+      return false;
+    }
+    // If a byte is waiting, the DMA is about to read it, and that clears the
+    // idle status as well.
+    if (not bit_is_set<status_reg::receive_not_empty>(status)) {
+      static_cast<void>(uart_reg.data);
+    }
+    return true;
   }
 
 private:

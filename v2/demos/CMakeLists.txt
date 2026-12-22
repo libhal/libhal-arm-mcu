@@ -74,6 +74,7 @@ set(DEMOS
     i2c
     pwm
     quadrature_encoder
+    serial_interrupt
     spi
     stacktrace
     stdio
@@ -90,6 +91,7 @@ set(DEMOS_WITHOUT_PRINTF
     blank
     blinker
     gpio
+    serial_interrupt
     stacktrace
     uart
 )

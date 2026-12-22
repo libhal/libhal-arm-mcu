@@ -14,8 +14,8 @@ yet are left out of the build: their lines in `CMakeLists.txt`,
 | --- | --- |
 | Cortex-M: interrupts, startup, system control, DWT counter (steady clock), SysTick timer, WFI waiter | |
 | `stm32_generic`: uart, spi, i2c, timer, trigger_timer, pwm, quadrature encoder | |
-| STM32F1: constants, power, clock, pin, gpio, edge_triggered_interrupt (EXTI), dma, usart, independent_watchdog, adc, spi, i2c, can, timer, timer_clock_16bit, chained_32bit_timer_clock, pwm, quadrature_encoder, usb | |
-| Demos: adc, blank, blinker, can, dma, edge_interrupt, gpio, i2c, pwm, quadrature_encoder, spi, stream_adc, timer, timer_clock, uart, usb | |
+| STM32F1: constants, power, clock, pin, gpio, edge_triggered_interrupt (EXTI), dma, usart (with receive interrupts), independent_watchdog, adc, spi, i2c, can, timer, timer_clock_16bit, chained_32bit_timer_clock, pwm, quadrature_encoder, usb | |
+| Demos: adc, blank, blinker, can, dma, edge_interrupt, gpio, i2c, pwm, quadrature_encoder, serial_interrupt, spi, stream_adc, timer, timer_clock, uart, usb | |
 
 ## Changes from v4
 

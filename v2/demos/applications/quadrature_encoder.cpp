@@ -31,28 +31,25 @@ void application()
 {
   using namespace std::chrono_literals;
 
-  auto console = resources::console();
   auto encoder = resources::quadrature_encoder();
   auto const scale = encoder->scale();
 
-  hal::write(*console, "Quadrature encoder demo\n");
-  hal::print<64>(*console,
-                 "%" PRIu32 " counts per %" PRIu32 " turn(s)\n",
-                 scale.counts,
-                 scale.revolutions);
+  std::printf("Quadrature encoder demo\n");
+  std::printf("%" PRIu32 " counts per %" PRIu32 " turn(s)\n",
+              scale.counts,
+              scale.revolutions);
 
-  // The angle in thousandths of a turn, in integers: the console has no float
-  // formatting, and the count stays exact however far it turns.
+  // The angle in thousandths of a turn, in integers, so the count stays exact
+  // however far it turns.
   std::int64_t last = -1;
   while (true) {
     auto const counts = encoder->read();
     if (counts != last) {
       auto const milliturns =
         (counts * 1'000 * scale.revolutions) / scale.counts;
-      hal::print<64>(*console,
-                     "count: %" PRIi64 ", angle: %" PRIi64 " / 1000 turns\n",
-                     counts,
-                     milliturns);
+      std::printf("count: %" PRIi64 ", angle: %" PRIi64 " / 1000 turns\n",
+                  counts,
+                  milliturns);
       last = counts;
     }
     hal::sleep_for(50ms);

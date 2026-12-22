@@ -31,11 +31,10 @@ void application()
 {
   using namespace std::chrono_literals;
 
-  auto console = resources::console();
   auto pwm = resources::pwm();
   auto const channel = resources::pwm_channel();
 
-  hal::write(*console, "PWM demo\n");
+  std::printf("PWM demo\n");
 
   constexpr std::array<std::uint32_t, 3> frequencies{ 20'000, 1'000, 50 };
   while (true) {
@@ -43,16 +42,14 @@ void application()
       pwm->frequency(hertz * mp_units::si::hertz);
       auto const actual =
         channel.frequency().numerical_value_in(mp_units::si::hertz);
-      hal::print<64>(*console,
-                     "frequency: asked %" PRIu32 " Hz, got %" PRIu32 " Hz\n",
-                     hertz,
-                     static_cast<std::uint32_t>(actual));
+      std::printf("frequency: asked %" PRIu32 " Hz, got %" PRIu32 " Hz\n",
+                  hertz,
+                  static_cast<std::uint32_t>(actual));
 
       for (hal::u16 percent = 0; percent <= 100; percent += 5) {
         channel.duty_cycle(hal::scale{ percent, 100 });
-        hal::print<32>(*console,
-                       "  duty %3" PRIu32 "%%\n",
-                       static_cast<std::uint32_t>(percent));
+        std::printf("  duty %3" PRIu32 "%%\n",
+                    static_cast<std::uint32_t>(percent));
         hal::sleep_for(200ms);
       }
     }

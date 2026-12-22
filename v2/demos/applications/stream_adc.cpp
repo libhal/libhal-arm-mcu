@@ -30,7 +30,6 @@ void application()
 {
   using namespace mp_units::si::unit_symbols;
 
-  auto console = resources::console();
   auto adc = resources::stream_adc();
 
   // Static, so they don't fill the stack.
@@ -38,9 +37,8 @@ void application()
   hal::u32 given = 0;
 
   adc->rate(20 * kHz);
-  hal::print<64>(*console,
-                 "Stream ADC demo: %" PRIu32 " samples per second\n",
-                 adc->rate().numerical_value_in(Hz));
+  std::printf("Stream ADC demo: %" PRIu32 " samples per second\n",
+              adc->rate().numerical_value_in(Hz));
 
   // Never returns an empty block, so this goes on forever. One block fills
   // while the lambda works on the other.
@@ -53,12 +51,11 @@ void application()
       }
       auto const average = static_cast<hal::u32>(sum / p_filled.size());
 
-      hal::print<96>(*console,
-                     "low: 0x%04" PRIX16 "  high: 0x%04" PRIX16
-                     "  average: 0x%04" PRIX32 "\n",
-                     lowest,
-                     highest,
-                     average);
+      std::printf("low: 0x%04" PRIX16 "  high: 0x%04" PRIX16
+                  "  average: 0x%04" PRIX32 "\n",
+                  lowest,
+                  highest,
+                  average);
     }
 
     auto const block = std::span(blocks[given % blocks.size()]);

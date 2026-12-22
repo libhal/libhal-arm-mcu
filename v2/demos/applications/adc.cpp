@@ -25,10 +25,9 @@ import hal.util;
 
 void application()
 {
-  auto console = resources::console();
   auto adc = resources::adc();
 
-  hal::write(*console, "ADC Application Starting...\n");
+  std::printf("ADC Application Starting...\n");
 
   while (true) {
     using namespace std::chrono_literals;
@@ -36,8 +35,7 @@ void application()
     auto const sample = adc->read();
     auto const percent = static_cast<std::uint32_t>(sample) * 100U / 0xFFFFU;
 
-    hal::print<64>(
-      *console, "sample: 0x%04" PRIX16 " (%" PRIu32 "%%)\n", sample, percent);
+    std::printf("sample: 0x%04" PRIX16 " (%" PRIu32 "%%)\n", sample, percent);
 
     hal::sleep_for(100ms);
   }

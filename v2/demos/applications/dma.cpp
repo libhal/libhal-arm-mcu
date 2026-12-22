@@ -42,7 +42,6 @@ void application()
 {
   using namespace std::chrono_literals;
 
-  auto console = resources::console();
   auto clock = resources::clock();
   auto copier = resources::copier();
 
@@ -52,8 +51,7 @@ void application()
 
   auto const hertz = static_cast<std::uint32_t>(
     clock->frequency().numerical_value_in(hal::hertz::unit));
-  hal::print<64>(
-    *console, "DMA copy benchmark (clock: %" PRIu32 " Hz)\n", hertz);
+  std::printf("DMA copy benchmark (clock: %" PRIu32 " Hz)\n", hertz);
 
   while (true) {
     for (std::size_t const length : { 16U, 256U, 4096U }) {
@@ -70,16 +68,15 @@ void application()
       auto const dma_ticks = clock->uptime() - start;
       bool const dma_ok = copied(length);
 
-      hal::print<96>(*console,
-                     "%4" PRIu32 " bytes: memcpy %6" PRIu32 " ticks%s, "
-                     "dma %6" PRIu32 " ticks%s\n",
-                     static_cast<std::uint32_t>(length),
-                     static_cast<std::uint32_t>(memcpy_ticks),
-                     memcpy_ok ? "" : " (MISMATCH)",
-                     static_cast<std::uint32_t>(dma_ticks),
-                     dma_ok ? "" : " (MISMATCH)");
+      std::printf("%4" PRIu32 " bytes: memcpy %6" PRIu32 " ticks%s, "
+                  "dma %6" PRIu32 " ticks%s\n",
+                  static_cast<std::uint32_t>(length),
+                  static_cast<std::uint32_t>(memcpy_ticks),
+                  memcpy_ok ? "" : " (MISMATCH)",
+                  static_cast<std::uint32_t>(dma_ticks),
+                  dma_ok ? "" : " (MISMATCH)");
     }
-    hal::write(*console, "\n");
+    std::printf("\n");
     hal::sleep_for(1s);
   }
 }

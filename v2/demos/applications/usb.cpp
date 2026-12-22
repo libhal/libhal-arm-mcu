@@ -36,7 +36,6 @@ void application()
   using namespace std::chrono_literals;
 
   auto clock = resources::clock();
-  auto console = resources::console();
 
   std::array<hal::byte, 64> receive_buffer{};
   hal::usb::cdc_serial cdc(clock,
@@ -59,7 +58,7 @@ void application()
     },
     cdc);
 
-  hal::write(*console, "Open the USB serial port to talk to this demo.\n");
+  std::printf("Open the USB serial port to talk to this demo.\n");
 
   auto send_deadline = hal::future_deadline(*clock, 4s);
   auto last_control_lines = cdc.control_lines();
@@ -89,13 +88,12 @@ void application()
         (line_coding != last_line_coding)) {
       last_control_lines = control_lines;
       last_line_coding = line_coding;
-      hal::print<64>(*console,
-                     "dtr = %d, rts = %d, baud = %" PRIu32
-                     ", data bits = %" PRIu8 "\n",
-                     control_lines.dtr(),
-                     control_lines.rts(),
-                     line_coding.baud_rate(),
-                     line_coding.data_bits());
+      std::printf("dtr = %d, rts = %d, baud = %" PRIu32 ", data bits = %" PRIu8
+                  "\n",
+                  control_lines.dtr(),
+                  control_lines.rts(),
+                  line_coding.baud_rate(),
+                  line_coding.data_bits());
     }
 
     if (clock->uptime() >= send_deadline) {

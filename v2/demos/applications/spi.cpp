@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+module;
+
+#include <cinttypes>
+
 module arm_mcu_demos;
 
 import std;
@@ -21,11 +25,10 @@ import hal.util;
 
 void application()
 {
-  auto console = resources::console();
   auto spi = resources::spi_channel();
 
-  hal::write(*console, "SPI Application Starting...\n");
-  hal::write(*console, "Connect COPI to CIPO to read back what is sent.\n");
+  std::printf("SPI Application Starting...\n");
+  std::printf("Connect COPI to CIPO to read back what is sent.\n");
 
   std::array<hal::byte, 4> const sent{ 0xDE, 0xAD, 0xBE, 0xEF };
 
@@ -36,12 +39,11 @@ void application()
     // Selects the device around the transfer.
     spi->transfer({ sent }, { received });
 
-    hal::print<64>(*console,
-                   "received: %02X %02X %02X %02X\n",
-                   static_cast<unsigned>(received[0]),
-                   static_cast<unsigned>(received[1]),
-                   static_cast<unsigned>(received[2]),
-                   static_cast<unsigned>(received[3]));
+    std::printf("received:");
+    for (auto const byte : received) {
+      std::printf(" %02" PRIX8, byte);
+    }
+    std::printf("\n");
 
     hal::sleep_for(1s);
   }

@@ -39,7 +39,6 @@ void application()
 {
   using namespace std::chrono_literals;
 
-  auto console = resources::console();
   auto reference = resources::clock();
   auto timer_clock = resources::timer_clock();
   auto wide = resources::wide_timer_clock();
@@ -49,11 +48,9 @@ void application()
   auto const wide_hz = wide->frequency().numerical_value_in(hal::hertz::unit);
   auto const reference_hz =
     reference->frequency().numerical_value_in(hal::hertz::unit);
-  hal::print<96>(*console,
-                 "Timer clock: %" PRIu32 " Hz ticks, wide: %" PRIu32
-                 " Hz ticks\n",
-                 static_cast<std::uint32_t>(timer_hz),
-                 static_cast<std::uint32_t>(wide_hz));
+  std::printf("Timer clock: %" PRIu32 " Hz ticks, wide: %" PRIu32 " Hz ticks\n",
+              static_cast<std::uint32_t>(timer_hz),
+              static_cast<std::uint32_t>(wide_hz));
 
   auto const timer_start = timer_clock->uptime();
   auto const wide_start = wide->uptime();
@@ -66,11 +63,11 @@ void application()
     auto const wide_us = microseconds(wide->uptime() - wide_start, wide_hz);
     auto const reference_us =
       microseconds(reference->uptime() - reference_start, reference_hz);
-    hal::print<128>(*console,
-                    "timer clock %10" PRIu32 " us, wide %10" PRIu32
-                    " us, reference %10" PRIu32 " us\n",
-                    static_cast<std::uint32_t>(timer_us),
-                    static_cast<std::uint32_t>(wide_us),
-                    static_cast<std::uint32_t>(reference_us));
+    std::printf("timer clock %10" PRIu32 " us, "
+                "wide %10" PRIu32 " us, "
+                "reference %10" PRIu32 " us\n",
+                static_cast<std::uint32_t>(timer_us),
+                static_cast<std::uint32_t>(wide_us),
+                static_cast<std::uint32_t>(reference_us));
   }
 }

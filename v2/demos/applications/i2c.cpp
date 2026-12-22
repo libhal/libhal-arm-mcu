@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+module;
+
+#include <cinttypes>
+
 module arm_mcu_demos;
 
 import std;
@@ -21,22 +25,21 @@ import hal.util;
 
 void application()
 {
-  auto console = resources::console();
   auto i2c = resources::i2c();
 
-  hal::write(*console, "I2C Application Starting...\n");
+  std::printf("I2C Application Starting...\n");
 
   while (true) {
     using namespace std::chrono_literals;
 
-    hal::write(*console, "Devices found:");
+    std::printf("Devices found:");
     // 0x00-0x07 and 0x78-0x7F are reserved addresses.
     for (hal::byte address = 0x08; address < 0x78; address++) {
       if (hal::probe(*i2c, address)) {
-        hal::print<8>(*console, " 0x%02X", static_cast<unsigned>(address));
+        std::printf(" 0x%02" PRIX8, address);
       }
     }
-    hal::write(*console, "\n");
+    std::printf("\n");
 
     hal::sleep_for(5s);
   }

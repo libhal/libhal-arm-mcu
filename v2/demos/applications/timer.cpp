@@ -56,12 +56,11 @@ void application()
 {
   using namespace std::chrono_literals;
 
-  auto console = resources::console();
   auto clock = resources::clock();
   auto timer = resources::timer();
   auto const clock_hz = clock->frequency().numerical_value_in(hal::hertz::unit);
 
-  hal::write(*console, "Timer demo\n");
+  std::printf("Timer demo\n");
 
   // Poll scheduled() to see each one-shot delay end, and measure it.
   constexpr std::array<hal::time_duration, 4> delays{ 100us, 1ms, 10ms, 100ms };
@@ -73,10 +72,9 @@ void application()
     }
     auto const ticks = clock->uptime() - start;
     auto const took_us = (ticks * 1'000'000U) / clock_hz;
-    hal::print<64>(*console,
-                   "one-shot %6" PRIu32 " us: took %6" PRIu32 " us\n",
-                   static_cast<std::uint32_t>(delay.count() / 1'000),
-                   static_cast<std::uint32_t>(took_us));
+    std::printf("one-shot %6" PRIu32 " us: took %6" PRIu32 " us\n",
+                static_cast<std::uint32_t>(delay.count() / 1'000),
+                static_cast<std::uint32_t>(took_us));
   }
 
   // Blink from the callback: it runs in the timer's interrupt.
@@ -86,6 +84,6 @@ void application()
 
   while (true) {
     hal::sleep_for(1s);
-    hal::print<32>(*console, "expirations: %" PRIu32 "\n", blinker.count());
+    std::printf("expirations: %" PRIu32 "\n", blinker.count());
   }
 }

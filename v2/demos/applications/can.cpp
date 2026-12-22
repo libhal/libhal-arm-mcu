@@ -23,18 +23,15 @@ import hal;
 import hal.util;
 
 namespace {
-void print_can_message(hal::serial& p_console,
-                       hal::can_message const& p_message)
+void print_can_message(hal::can_message const& p_message)
 {
-  hal::print<64>(p_console,
-                 "Received { id: 0x%" PRIX32 ", length: %u, payload: [ ",
-                 p_message.id,
-                 static_cast<unsigned>(p_message.length));
+  std::printf("Received { id: 0x%" PRIX32 ", length: %" PRIu8 ", payload: [ ",
+              p_message.id,
+              p_message.length);
   for (hal::usize i = 0; i < p_message.length; i++) {
-    hal::print<8>(
-      p_console, "0x%02X ", static_cast<unsigned>(p_message.payload[i]));
+    std::printf("0x%02" PRIX8 " ", p_message.payload[i]);
   }
-  hal::write(p_console, "] }\n");
+  std::printf("] }\n");
 }
 }  // namespace
 
@@ -44,19 +41,17 @@ void application()
 {
   using namespace std::chrono_literals;
 
-  auto console = resources::console();
   auto bus_manager = resources::can_bus_manager();
   auto transceiver = resources::can_transceiver();
   auto id_filter = resources::can_identifier_filter();
 
-  hal::write(*console, "Starting CAN demo!\n");
+  std::printf("Starting CAN demo!\n");
 
   bus_manager->baud_rate(1'000'000);
 
   constexpr std::uint16_t allowed_id = 0x111;
   id_filter->allow(allowed_id);
-  hal::print<64>(
-    *console, "Allowing ID [0x%" PRIX16 "] through the filter!\n", allowed_id);
+  std::printf("Allowing ID [0x%" PRIX16 "] through the filter!\n", allowed_id);
 
   hal::can_message_finder message_finder(*transceiver, allowed_id);
 
@@ -82,16 +77,15 @@ void application()
   } };
 
   while (true) {
-    hal::write(*console, "Sending 4 messages...\n");
+    std::printf("Sending 4 messages...\n");
     try {
       for (auto const& message : messages) {
         transceiver->send(message);
       }
     } catch (hal::timed_out const&) {
-      hal::write(*console,
-                 "No node is acknowledging the messages. Trying again...\n");
+      std::printf("No node is acknowledging the messages. Trying again...\n");
     } catch (hal::operation_not_permitted const&) {
-      hal::write(*console, "The bus is off. Rejoining...\n");
+      std::printf("The bus is off. Rejoining...\n");
       bus_manager->bus_on();
     }
 
@@ -99,7 +93,7 @@ void application()
 
     for (auto message = message_finder.find(); message.has_value();
          message = message_finder.find()) {
-      print_can_message(*console, *message);
+      print_can_message(*message);
     }
   }
 }

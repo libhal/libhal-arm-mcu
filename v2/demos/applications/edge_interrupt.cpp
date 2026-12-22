@@ -56,11 +56,10 @@ void application()
 {
   using namespace std::chrono_literals;
 
-  auto console = resources::console();
   auto led = resources::status_led();
   auto interrupt = resources::edge_interrupt();
 
-  hal::write(*console, "Edge interrupt demo: press the button\n");
+  std::printf("Edge interrupt demo: press the button\n");
 
   edge_counter counter;
   auto const subscription = interrupt->on_trigger(counter);
@@ -71,7 +70,7 @@ void application()
     if (count != last_count) {
       last_count = count;
       led->level(counter.level());
-      hal::print<32>(*console, "edges: %" PRIu32 "\n", count);
+      std::printf("edges: %" PRIu32 "\n", count);
     }
     hal::sleep_for(10ms);
   }

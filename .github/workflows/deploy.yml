@@ -40,7 +40,7 @@ jobs:
       extra_conan_arguments: -pr:h hal/mcu/stm32f103c8
       conan_version: 2.33.0  # first release that knows clang 23
       dir: v2
-      build_types: MinSizeRel
+      build_types: Debug,MinSizeRel,Release
       version: ${{ github.ref_name }}
       remote_url: https://libhal.jfrog.io/artifactory/api/conan/trunk-conan
     secrets:

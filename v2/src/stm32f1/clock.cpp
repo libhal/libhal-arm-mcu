@@ -234,24 +234,24 @@ namespace {
 u32 divisor_of(ahb_divider p_divider)
 {
   switch (p_divider) {
-    case ahb_divider::divide_by_2:
+    using enum ahb_divider;
+    case divide_by_2:
       return 2;
-    case ahb_divider::divide_by_4:
+    case divide_by_4:
       return 4;
-    case ahb_divider::divide_by_8:
+    case divide_by_8:
       return 8;
-    case ahb_divider::divide_by_16:
+    case divide_by_16:
       return 16;
-    case ahb_divider::divide_by_64:
+    case divide_by_64:
       return 64;
-    case ahb_divider::divide_by_128:
+    case divide_by_128:
       return 128;
-    case ahb_divider::divide_by_256:
+    case divide_by_256:
       return 256;
-    case ahb_divider::divide_by_512:
+    case divide_by_512:
       return 512;
-    case ahb_divider::divide_by_1:
-      [[fallthrough]];
+    case divide_by_1:
     default:
       return 1;
   }
@@ -260,16 +260,16 @@ u32 divisor_of(ahb_divider p_divider)
 u32 divisor_of(apb_divider p_divider)
 {
   switch (p_divider) {
-    case apb_divider::divide_by_2:
+    using enum apb_divider;
+    case divide_by_2:
       return 2;
-    case apb_divider::divide_by_4:
+    case divide_by_4:
       return 4;
-    case apb_divider::divide_by_8:
+    case divide_by_8:
       return 8;
-    case apb_divider::divide_by_16:
+    case divide_by_16:
       return 16;
-    case apb_divider::divide_by_1:
-      [[fallthrough]];
+    case divide_by_1:
     default:
       return 1;
   }
@@ -278,14 +278,14 @@ u32 divisor_of(apb_divider p_divider)
 u32 divisor_of(adc_divider p_divider)
 {
   switch (p_divider) {
-    case adc_divider::divide_by_4:
+    using enum adc_divider;
+    case divide_by_4:
       return 4;
-    case adc_divider::divide_by_6:
+    case divide_by_6:
       return 6;
-    case adc_divider::divide_by_8:
+    case divide_by_8:
       return 8;
-    case adc_divider::divide_by_2:
-      [[fallthrough]];
+    case divide_by_2:
     default:
       return 2;
   }
@@ -410,58 +410,44 @@ hal::hertz usb_frequency()
 hal::hertz frequency(peripheral p_id)
 {
   switch (p_id) {
-    case peripheral::i2s:
+    using enum peripheral;
+    case i2s:
       return pll_frequency();
-    case peripheral::usb:
+    case usb:
       return usb_frequency();
-    case peripheral::flitf:
+    case flitf:
       return internal_high_speed_oscillator;
 
     // Arm Cortex running clock rate.
     // This code does not utilize the /8 clock for the system timer, thus the
     // clock rate for that subsystem is equal to the CPU running clock.
-    case peripheral::system_timer:
-      [[fallthrough]];
-    case peripheral::cpu:
+    case system_timer:
+    case cpu:
       return ahb_frequency();
 
     // APB1 Timers
-    case peripheral::timer2:
-      [[fallthrough]];
-    case peripheral::timer3:
-      [[fallthrough]];
-    case peripheral::timer4:
-      [[fallthrough]];
-    case peripheral::timer5:
-      [[fallthrough]];
-    case peripheral::timer6:
-      [[fallthrough]];
-    case peripheral::timer7:
-      [[fallthrough]];
-    case peripheral::timer12:
-      [[fallthrough]];
-    case peripheral::timer13:
-      [[fallthrough]];
-    case peripheral::timer14:
+    case timer2:
+    case timer3:
+    case timer4:
+    case timer5:
+    case timer6:
+    case timer7:
+    case timer12:
+    case timer13:
+    case timer14:
       return timer_apb1_frequency();
 
     // APB2 Timers
-    case peripheral::timer1:
-      [[fallthrough]];
-    case peripheral::timer8:
-      [[fallthrough]];
-    case peripheral::timer9:
-      [[fallthrough]];
-    case peripheral::timer10:
-      [[fallthrough]];
-    case peripheral::timer11:
+    case timer1:
+    case timer8:
+    case timer9:
+    case timer10:
+    case timer11:
       return timer_apb2_frequency();
 
-    case peripheral::adc1:
-      [[fallthrough]];
-    case peripheral::adc2:
-      [[fallthrough]];
-    case peripheral::adc3:
+    case adc1:
+    case adc2:
+    case adc3:
       return adc_frequency();
     default: {
       auto id = value(p_id);
@@ -470,11 +456,11 @@ hal::hertz frequency(peripheral p_id)
         return ahb_frequency();
       }
 
-      if (apb1_bus <= id && id < apb2_bus) {
+      if ((apb1_bus <= id) and (id < apb2_bus)) {
         return apb1_frequency();
       }
 
-      if (apb2_bus <= id && id < beyond_bus) {
+      if ((apb2_bus <= id) and (id < beyond_bus)) {
         return apb2_frequency();
       }
 

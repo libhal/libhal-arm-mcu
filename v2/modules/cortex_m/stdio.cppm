@@ -55,10 +55,10 @@ private:
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 [[maybe_unused]] constinit stdin_waker waker;
 
-// Empty if stdin has no interrupt and has to check the port itself. Never
-// destroyed, since stdio is used for the rest of the program.
+// Whether the port's interrupt wakes stdin. If not, stdin has to check the port
+// itself.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-[[clang::no_destroy]] constinit hal::subscription stdin_subscription;
+[[maybe_unused]] bool stdin_has_interrupt = false;
 }  // namespace
 
 /**
@@ -99,8 +99,8 @@ export void connect_stdio(hal::static_ref<hal::serial> p_serial)
     // Starting over would make stdin repeat bytes it has already returned
     return;
   }
-  // This interrupt belongs to the previous port
-  stdin_subscription.reset();
+  // Any interrupt belongs to the previous port
+  stdin_has_interrupt = false;
   stdio_serial = &p_serial.get();
   stdin_position = 0;
 }
@@ -113,8 +113,8 @@ export void connect_stdio(hal::static_ref<hal::serial> p_serial)
  * every millisecond. An application that only prints gains nothing from this,
  * and pays for the interrupt's code.
  *
- * This takes the port's only receive subscription, so nothing else can
- * subscribe to `p_interrupt` until stdio is connected to another port.
+ * This takes the port's only receive subscription for the rest of the program,
+ * even if stdio is connected to another port later.
  *
  * ```cpp
  * hal::cortex_m::connect_stdio(resources::console(),
@@ -126,8 +126,9 @@ export void connect_stdio(hal::static_ref<hal::serial> p_serial)
  *
  * @param p_serial - the serial port to use for the rest of the program
  * @param p_interrupt - the receive interrupt of the same port
- * @throws hal::subscription_busy - if something else has subscribed to
- * `p_interrupt`. Stdio is connected anyway, without the interrupt.
+ * @throws hal::subscription_busy - if something has already subscribed to
+ * `p_interrupt`, such as an earlier call for a port that stdio has left since.
+ * Stdio is connected anyway, without the interrupt.
  * @throws hal::operation_not_supported - if `p_interrupt` can't report both
  * events of `hal::serial_event`. Stdio is connected anyway, without the
  * interrupt.
@@ -136,9 +137,11 @@ export void connect_stdio(hal::static_ref<hal::serial> p_serial,
                           hal::static_ref<hal::serial_interrupt> p_interrupt)
 {
   connect_stdio(p_serial);
-  if (not stdin_subscription) {
-    stdin_subscription = p_interrupt.get().on_receive(
-      waker, hal::serial_event::idle | hal::serial_event::high_water);
+  if (not stdin_has_interrupt) {
+    p_interrupt.get().on_receive(hal::static_ref(waker),
+                                 hal::serial_event::idle |
+                                   hal::serial_event::high_water);
+    stdin_has_interrupt = true;
   }
 }
 }  // namespace hal::cortex_m
@@ -199,7 +202,7 @@ void wait_for_input()
     return stdio_serial->receive_count() == stdin_position;
   };
 
-  if (not stdin_subscription) {
+  if (not stdin_has_interrupt) {
     while (is_empty()) {
       hal::sleep_for(1ms);
     }

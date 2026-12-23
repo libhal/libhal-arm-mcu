@@ -33,6 +33,32 @@ namespace {
 // first read begin with the oldest byte still in the receive buffer.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 [[maybe_unused]] hal::usize stdin_position = 0;
+
+/// Wakes the context that waits for stdin when the port receives bytes
+class stdin_waker final : public hal::serial_receive_callback
+{
+public:
+  [[nodiscard]] hal::notifier& notifier()
+  {
+    return m_notifier;
+  }
+
+private:
+  void callback(hal::serial_event) noexcept override
+  {
+    m_notifier.notify();
+  }
+
+  hal::notifier m_notifier;
+};
+
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+[[maybe_unused]] constinit stdin_waker waker;
+
+// Empty if stdin has no interrupt and has to check the port itself. Never
+// destroyed, since stdio is used for the rest of the program.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+[[clang::no_destroy]] constinit hal::subscription stdin_subscription;
 }  // namespace
 
 /**
@@ -47,14 +73,15 @@ namespace {
  *   lines rather than single bytes. The buffer is written out at each `'\n'`,
  *   when it's full, on `std::fflush()`, and before `stdin` waits for input.
  *   Output after the last `'\n'` is lost if the program faults first.
- * - Reading `stdin` waits until a byte arrives, sleeping between checks with
- *   `hal::sleep_for()`. It returns the port's received bytes in order,
- *   starting with the oldest still in its receive buffer. If more arrived
- *   than the buffer holds, the oldest were lost, and reading continues at the
- *   oldest byte still there.
+ * - Reading `stdin` waits until a byte arrives, sleeping 1 ms between checks
+ *   with `hal::sleep_for()`. To sleep until bytes arrive instead, pass the
+ *   port's interrupt too.
+ * - `stdin` returns the port's received bytes in order, starting with the
+ *   oldest still in its receive buffer. If more arrived than the buffer holds,
+ *   the oldest were lost, and reading continues at the oldest byte still there.
  *
- * Each call replaces the previous port. Connecting the same port again does
- * nothing.
+ * Each call replaces the previous port, and its interrupt. Connecting the same
+ * port again does nothing.
  *
  * Use stdio from one context at a time. It has no lock, so output is garbled or
  * lost if a thread or an interrupt prints while another is printing. An RTOS
@@ -72,8 +99,47 @@ export void connect_stdio(hal::static_ref<hal::serial> p_serial)
     // Starting over would make stdin repeat bytes it has already returned
     return;
   }
+  // This interrupt belongs to the previous port
+  stdin_subscription.reset();
   stdio_serial = &p_serial.get();
   stdin_position = 0;
+}
+
+/**
+ * @brief Connect stdio to a serial port, and sleep until `stdin` has input
+ *
+ * Does the same as `connect_stdio(p_serial)`, but reading `stdin` sleeps until
+ * the port's interrupt reports received bytes, rather than checking the port
+ * every millisecond. An application that only prints gains nothing from this,
+ * and pays for the interrupt's code.
+ *
+ * This takes the port's only receive subscription, so nothing else can
+ * subscribe to `p_interrupt` until stdio is connected to another port.
+ *
+ * ```cpp
+ * hal::cortex_m::connect_stdio(resources::console(),
+ *                              resources::console_interrupt());
+ * ```
+ *
+ * If the interrupt belongs to another port, `stdin` still works, but can notice
+ * its input up to 100 ms late.
+ *
+ * @param p_serial - the serial port to use for the rest of the program
+ * @param p_interrupt - the receive interrupt of the same port
+ * @throws hal::subscription_busy - if something else has subscribed to
+ * `p_interrupt`. Stdio is connected anyway, without the interrupt.
+ * @throws hal::operation_not_supported - if `p_interrupt` can't report both
+ * events of `hal::serial_event`. Stdio is connected anyway, without the
+ * interrupt.
+ */
+export void connect_stdio(hal::static_ref<hal::serial> p_serial,
+                          hal::static_ref<hal::serial_interrupt> p_interrupt)
+{
+  connect_stdio(p_serial);
+  if (not stdin_subscription) {
+    stdin_subscription = p_interrupt.get().on_receive(
+      waker, hal::serial_event::idle | hal::serial_event::high_water);
+  }
 }
 }  // namespace hal::cortex_m
 
@@ -126,6 +192,28 @@ int put_output(char p_character, FILE* /* p_file */) noexcept
   return static_cast<unsigned char>(p_character);
 }
 
+void wait_for_input()
+{
+  using namespace std::chrono_literals;
+  auto const is_empty = [] {
+    return stdio_serial->receive_count() == stdin_position;
+  };
+
+  if (not stdin_subscription) {
+    while (is_empty()) {
+      hal::sleep_for(1ms);
+    }
+    return;
+  }
+
+  hal::notifier::scope waiting(waker.notifier(), hal::notifier::no_disarm{});
+  while (is_empty()) {
+    // The interrupt wakes this. The time limit is only for an interrupt that
+    // belongs to another port, which never would.
+    std::ignore = waiting.block_for(100ms);
+  }
+}
+
 int get_stdin(FILE* /* p_file */) noexcept
 {
   if (stdio_serial == nullptr) {
@@ -134,10 +222,7 @@ int get_stdin(FILE* /* p_file */) noexcept
   // Show a prompt before waiting for the answer to it.
   flush_output(nullptr);
 
-  while (stdio_serial->receive_count() == stdin_position) {
-    using namespace std::chrono_literals;
-    hal::sleep_for(1ms);
-  }
+  wait_for_input();
 
   auto const buffer = stdio_serial->receive_buffer();
   auto const count = stdio_serial->receive_count();

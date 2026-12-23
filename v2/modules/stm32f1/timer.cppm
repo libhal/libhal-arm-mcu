@@ -422,21 +422,22 @@ consteval std::string pin_name(pin p_pin)
 consteval char const* timer_name(peripheral p_id)
 {
   switch (p_id) {
-    case peripheral::timer1:
+    using enum peripheral;
+    case timer1:
       return "TIM1";
-    case peripheral::timer2:
+    case timer2:
       return "TIM2";
-    case peripheral::timer3:
+    case timer3:
       return "TIM3";
-    case peripheral::timer4:
+    case timer4:
       return "TIM4";
-    case peripheral::timer5:
+    case timer5:
       return "TIM5";
-    case peripheral::timer6:
+    case timer6:
       return "TIM6";
-    case peripheral::timer7:
+    case timer7:
       return "TIM7";
-    case peripheral::timer8:
+    case timer8:
       return "TIM8";
     default:
       return "This peripheral";

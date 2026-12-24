@@ -39,6 +39,8 @@ namespace hal::stm32f1::inline v2 {
  * counts every byte DMA has written, using the DMA channel's transfer
  * complete interrupt to count laps of the buffer.
  *
+ * To run a callback when bytes arrive, construct a `usart::interrupt` from it.
+ *
  * ```cpp
  * static std::array<hal::byte, 128> receive_buffer{};
  *
@@ -54,6 +56,8 @@ namespace hal::stm32f1::inline v2 {
 export class usart final : public hal::serial
 {
 public:
+  class interrupt;
+
   /**
    * @brief Claim a USART peripheral and set up its serial port
    *
@@ -109,5 +113,47 @@ private:
   pin m_rx;
   dma_channel m_receive_dma;
   hal::stm32_generic::uart m_uart;
+};
+
+/**
+ * @brief Runs a callback when a USART receives bytes
+ *
+ * Supports both events:
+ *
+ * - `idle`: the receive line has been quiet for one frame after a byte, which
+ *   is about 87 µs at 115,200 baud.
+ * - `high_water`: the receive buffer has filled to its middle or to its end.
+ *
+ * The callback always runs in the USART's own interrupt, so set that
+ * interrupt's priority to choose the callback's. The bytes themselves are still
+ * stored by DMA, without the CPU.
+ *
+ * A USART has one subscriber at a time, even with several `interrupt` objects.
+ *
+ * ```cpp
+ * hal::stm32f1::usart port(hal::stm32f1::peripheral::usart1, receive_buffer);
+ * hal::stm32f1::usart::interrupt port_interrupt(port);
+ *
+ * auto const subscription = port_interrupt.on_receive(
+ *   my_callback, hal::serial_event::idle | hal::serial_event::high_water);
+ * ```
+ */
+class usart::interrupt final : public hal::serial_interrupt
+{
+public:
+  /// @param p_usart - the USART whose received bytes to report
+  explicit interrupt(hal::ref<usart> p_usart [[clang::lifetimebound]]);
+  interrupt(interrupt const&) = delete;
+  interrupt& operator=(interrupt const&) = delete;
+  interrupt(interrupt&&) = delete;
+  interrupt& operator=(interrupt&&) = delete;
+  ~interrupt() = default;
+
+private:
+  void driver_on_receive(hal::serial_receive_callback& p_callback,
+                         hal::serial_event p_events) override;
+  void driver_clear_receive() noexcept override;
+
+  hal::ref<usart> m_usart;
 };
 }  // namespace hal::stm32f1::inline v2

@@ -71,6 +71,12 @@
 ```{doxygenfunction} hal::cortex_m::disable_interrupt(irq_enum auto p_irq)
 ```
 
+```{doxygenfunction} hal::cortex_m::pend_interrupt(irq_t p_irq)
+```
+
+```{doxygenfunction} hal::cortex_m::pend_interrupt(irq_enum auto p_irq)
+```
+
 ```{doxygenfunction} hal::cortex_m::is_interrupt_enabled(irq_t p_irq)
 ```
 

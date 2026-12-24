@@ -329,6 +329,31 @@ public:
                         std::span<hal::byte> p_buffer);
 
   /**
+   * @brief Run a handler each time a circular receive fills half of its buffer
+   *
+   * Replaces the channel's own interrupt handler, which only runs at the end of
+   * each lap. Starting another transfer or stopping this one turns off the
+   * interrupt in the middle of the buffer, but the handler stays.
+   *
+   * @param p_handler - runs when the buffer has filled to its middle, and to
+   * its end. It must call `handle_interrupt()`.
+   */
+  void interrupt_each_half(cortex_m::interrupt_pointer p_handler);
+
+  /// Undo `interrupt_each_half()`. The circular receive carries on.
+  void interrupt_each_lap();
+
+  /**
+   * @brief Do what a channel's own interrupt handler does
+   *
+   * Counts the laps of a circular receive, clears the interrupt, and notifies
+   * whoever waits for the transfer.
+   *
+   * @param p_request - the request the channel was claimed for
+   */
+  static void handle_interrupt(dma_request p_request);
+
+  /**
    * @brief Copy bytes from memory into a peripheral register, once
    *
    * Replaces any transfer in progress. Empty data starts nothing and leaves

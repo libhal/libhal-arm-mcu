@@ -25,7 +25,7 @@ import :clock;
 import :power;
 import :timer;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 /// @throws hal::argument_out_of_domain - if `p_max_interrupt_rate` is 0 Hz
 u32 prescaler_for(hal::hertz p_timer_clock, hal::hertz p_max_interrupt_rate)
@@ -153,4 +153,4 @@ u64 chained_32bit_timer_clock::driver_uptime()
 {
   return m_counter.uptime();
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

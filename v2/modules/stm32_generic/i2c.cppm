@@ -22,7 +22,7 @@ import hal.arm_mcu.cortex_m;
 
 import :dma;
 
-namespace hal::stm32_generic {
+namespace hal::stm32_generic::inline v2 {
 /// SPI Control Register 1 (mirrors the field layout, but for i2c cr1)
 /// @cond INTERNAL
 namespace i2c_cr1 {
@@ -1138,4 +1138,4 @@ private:
   /// yet
   hal::u8 m_in_flight = 0;
 };
-}  // namespace hal::stm32_generic
+}  // namespace hal::stm32_generic::inline v2

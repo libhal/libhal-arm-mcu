@@ -30,7 +30,7 @@ import :power;
 import :clock;
 import :can;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 struct can_tx_mailbox_t
 {
@@ -894,4 +894,4 @@ template class can::filter_bank<hal::u16, 4>;
 template class can::filter_bank<hal::u32, 2>;
 template class can::filter_bank<hal::can_mask, 2>;
 template class can::filter_bank<hal::can_mask_ext, 1>;
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

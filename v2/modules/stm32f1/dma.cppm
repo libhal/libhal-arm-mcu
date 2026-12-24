@@ -20,7 +20,7 @@ import hal;
 import hal.util;
 import hal.arm_mcu.cortex_m;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /// Maximum length of a buffer that the stm32f1xxx series dma controller can
 /// handle.
 export constexpr u32 max_dma_length = 65'535;
@@ -460,4 +460,4 @@ private:
   /// Fits in the padding after `m_index`, so the class stays 8 bytes.
   u16 m_circular_length = 0;
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

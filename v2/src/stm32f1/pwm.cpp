@@ -27,7 +27,7 @@ import :power;
 import :timer;
 import :pwm;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 hal::stm32_generic::counter_period period_for(peripheral p_id,
                                               hal::hertz p_frequency)
@@ -159,4 +159,4 @@ void pwm_base::driver_duty_cycles(u8 p_first,
   }
   m_driver.resume_updates();
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

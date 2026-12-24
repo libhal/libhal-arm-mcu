@@ -13,14 +13,14 @@ export module hal.arm_mcu.cortex_m:terminate_handler;
 
 import std;
 
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 std::terminate_handler default_handler = +[]() {  // NOLINT
   // Empty: Clang deletes an infinite loop whose body has statements but
   // no side effects, such as `continue;`.
   while (true) {
   }
 };
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2
 
 extern "C"
 {

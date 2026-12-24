@@ -33,7 +33,7 @@ import :system_control;
  * @defgroup NumericInterruptInitialization Interrupt initialization with
  * numeric IRQs
  */
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 /// Used specifically for defining an interrupt vector table of addresses.
 export using interrupt_pointer = void (*)();
 /// Signed interrupt number: negative for core exceptions, nonnegative for IRQs.
@@ -852,4 +852,4 @@ export [[nodiscard]] u8 interrupt_priority(irq_enum auto p_irq)
   return interrupt_priority(static_cast<irq_t>(p_irq));
 }
 
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2

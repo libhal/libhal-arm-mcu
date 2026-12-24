@@ -22,7 +22,7 @@ import hal.arm_mcu.cortex_m;
 
 import :registers;
 
-namespace hal::stm32_generic {
+namespace hal::stm32_generic::inline v2 {
 /// One of a timer's four channels
 export enum class timer_channel : u8
 {
@@ -586,4 +586,4 @@ private:
   timer_reg* m_high;
   basic_lap_counter<u64> m_laps;
 };
-}  // namespace hal::stm32_generic
+}  // namespace hal::stm32_generic::inline v2

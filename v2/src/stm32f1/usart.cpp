@@ -27,7 +27,7 @@ import :power;
 import :clock;
 import :dma;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 struct usart::resources
 {
   pin tx;
@@ -282,4 +282,4 @@ void usart::interrupt::driver_clear_receive() noexcept
   cortex_m::disable_interrupt(interrupts.interrupt);
   interrupts.subscriber->callback = nullptr;
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

@@ -18,7 +18,7 @@ import std;
 
 import hal;
 
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 /// Structure type to access the Data Watchpoint and Trace Register (DWT).
 struct dwt_register_t
 {
@@ -137,4 +137,4 @@ hertz dwt_counter::driver_frequency()
 {
   return m_cpu_frequency;
 }
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2

@@ -1,4 +1,4 @@
 # Cortex M: dwt_counter
 
-```{doxygenclass} v2::dwt_counter
+```{doxygenclass} hal::cortex_m::dwt_counter
 ```

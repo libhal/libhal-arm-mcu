@@ -7,7 +7,7 @@ import std;
 import hal;
 import hal.util;
 
-namespace hal::stm32_generic {
+namespace hal::stm32_generic::inline v2 {
 /// STM32 basic, general-purpose and advanced timer register map, shared by
 /// the timer drivers
 struct timer_reg
@@ -131,6 +131,6 @@ struct timer_bits
   /// MOE in TIMx_BDTR
   static constexpr auto main_output_enable = hal::bit_mask::from<15>();
 };
-}  // namespace hal::stm32_generic
+}  // namespace hal::stm32_generic::inline v2
 
 /// @endcond

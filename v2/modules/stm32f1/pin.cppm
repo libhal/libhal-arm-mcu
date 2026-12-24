@@ -25,7 +25,7 @@ import :constants;
 import :power;
 import :clock;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /**
  * @brief Structure to hold a port & pin selection
  *
@@ -852,4 +852,4 @@ can_pins remapped_can_pins()
   return static_cast<can_pins>(
     bit_extract<can_pin_remap>(alternative_function_io->mapr));
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

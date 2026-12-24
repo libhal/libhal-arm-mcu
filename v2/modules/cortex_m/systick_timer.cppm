@@ -21,7 +21,7 @@ import hal.util;
 
 import :interrupt;
 
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 /// @cond INTERNAL
 /// Structure type to access the System Timer (SysTick).
 struct systick_register_t
@@ -310,4 +310,4 @@ private:
   u64 m_counts_left = 0;
   bool m_armed = false;
 };
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2

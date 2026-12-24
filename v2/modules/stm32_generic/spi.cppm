@@ -21,7 +21,7 @@ import hal.util;
 
 import :dma;
 
-namespace hal::stm32_generic {
+namespace hal::stm32_generic::inline v2 {
 /// @cond INTERNAL
 /// stm32 spi peripheral register map
 struct spi_reg_t
@@ -616,4 +616,4 @@ private:
   void* m_peripheral_address;
   hal::notifier m_notifier;
 };
-}  // namespace hal::stm32_generic
+}  // namespace hal::stm32_generic::inline v2

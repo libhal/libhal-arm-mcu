@@ -24,7 +24,7 @@ import :constants;
 import :dma;
 import :pin;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /**
  * @brief STM32F1 I2C controller that polls every byte
  *
@@ -225,4 +225,4 @@ private:
   hal::u8 m_index;
   hal::stm32_generic::i2c m_driver;
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

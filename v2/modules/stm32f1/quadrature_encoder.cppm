@@ -24,7 +24,7 @@ import :constants;
 import :pin;
 import :timer;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /**
  * @brief The part of `quadrature_encoder` that isn't a template
  *
@@ -188,4 +188,4 @@ export using timer5_pa0_pa1_encoder =
 export using timer8_pc6_pc7_encoder =
   quadrature_encoder<timer8::pc6, timer8::pc7>;
 ///@}
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

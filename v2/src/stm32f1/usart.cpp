@@ -26,7 +26,7 @@ import :power;
 import :clock;
 import :dma;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 struct usart::resources
 {
   pin tx;
@@ -147,4 +147,4 @@ hal::usize usart::driver_receive_count()
 {
   return m_receive_dma.circular_received();
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

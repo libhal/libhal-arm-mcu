@@ -22,7 +22,7 @@ import hal.util;
 import :registers;
 import :timer;
 
-namespace hal::stm32_generic {
+namespace hal::stm32_generic::inline v2 {
 /// The settings for one period of a timer's counter
 export struct counter_period
 {
@@ -291,4 +291,4 @@ private:
 
   timer_reg* m_reg;
 };
-}  // namespace hal::stm32_generic
+}  // namespace hal::stm32_generic::inline v2

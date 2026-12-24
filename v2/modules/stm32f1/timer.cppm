@@ -23,7 +23,7 @@ import hal.arm_mcu.stm32_generic;
 import :constants;
 import :pin;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /**
  * @brief Two timers that can chain into a `chained_32bit_timer_clock`
  *
@@ -844,4 +844,4 @@ private:
   u8 m_low_index;
   u8 m_high_index;
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

@@ -19,7 +19,7 @@ import std;
 import hal;
 import hal.util;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 using namespace mp_units::si::unit_symbols;
 namespace {
 // The external oscillator frequencies cannot be measured from hardware (the
@@ -498,4 +498,4 @@ void maximum_speed_using_internal_oscillator()
     },
   });
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

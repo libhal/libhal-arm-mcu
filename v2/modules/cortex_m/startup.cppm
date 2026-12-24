@@ -51,7 +51,7 @@ extern "C"
   extern hal::u32 __bss_size;  // NOLINT: needed for linker script
 }
 
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 /**
  * @brief Initialize the data section of RAM. This should be the first thing
  * called in main() before using any global or statically allocated variables.
@@ -88,4 +88,4 @@ export void initialize_bss_section()
   auto bss_size = reinterpret_cast<hal::iptr>(&__bss_size);
   std::memset(&__bss_start, 0, bss_size);
 }
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2

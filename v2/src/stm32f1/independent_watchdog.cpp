@@ -23,7 +23,7 @@ import :constants;
 import :independent_watchdog;
 import :power;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 
 /// @brief Independent Watchdog register block
@@ -136,4 +136,4 @@ void independent_watchdog::clear_flag()
   hal::bit_modify(*reset_status_register).set(reset_flag);
 }
 
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

@@ -24,7 +24,7 @@ import :constants;
 import :pin;
 import :dma;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 
 /**
  * @brief The serial port of an STM32F1 USART peripheral
@@ -110,4 +110,4 @@ private:
   dma_channel m_receive_dma;
   hal::stm32_generic::uart m_uart;
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

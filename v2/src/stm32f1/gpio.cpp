@@ -24,7 +24,7 @@ import :claim;
 import :constants;
 import :pin;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 pin_config_t output_config(hal::pin_settings const& p_settings,
                            output_speed p_speed)
@@ -336,4 +336,4 @@ void edge_triggered_interrupt::driver_clear_trigger() noexcept
   }
   callbacks[m_pin.pin] = nullptr;
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

@@ -27,7 +27,7 @@ import :power;
 import :timer;
 import :quadrature_encoder;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 // Every alias names a pair the driver accepts: instantiating each one, as
 // is_constructible_v does, runs its pin checks.
@@ -119,4 +119,4 @@ hal::rotation_scale quadrature_encoder_base::driver_scale()
 {
   return { .counts = m_counts_per_revolution, .revolutions = 1 };
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

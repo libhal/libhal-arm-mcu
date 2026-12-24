@@ -19,7 +19,7 @@ import std;
 import hal;
 import hal.util;
 
-namespace hal::stm32_generic {
+namespace hal::stm32_generic::inline v2 {
 /// @cond INTERNAL
 /// Namespace for the status registers (SR) bit masks
 namespace status_reg {
@@ -263,4 +263,4 @@ private:
   void* m_uart;
   std::span<hal::byte> m_receive_buffer;
 };
-}  // namespace hal::stm32_generic
+}  // namespace hal::stm32_generic::inline v2

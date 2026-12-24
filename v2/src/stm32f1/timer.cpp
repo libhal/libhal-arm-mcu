@@ -27,7 +27,7 @@ import :clock;
 import :pin;
 import :timer;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 // ---- Compile-time checks of the pin table ----------------------------------
 
@@ -260,4 +260,4 @@ void timer::driver_clear_expire() noexcept
   m_driver.stop();
   m_callback = nullptr;
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

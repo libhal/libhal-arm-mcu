@@ -22,7 +22,7 @@ import hal.arm_mcu.stm32_generic;
 
 import :constants;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 
 /**
  * @brief STM32F1 SPI bus
@@ -97,4 +97,4 @@ private:
   peripheral m_id;
   hal::stm32_generic::spi m_driver;
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

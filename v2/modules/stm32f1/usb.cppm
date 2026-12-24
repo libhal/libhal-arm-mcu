@@ -18,7 +18,7 @@ import std;
 
 import hal;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /**
  * @brief STM32F1 USB device peripheral, and its control endpoint
  *
@@ -263,4 +263,4 @@ private:
   hal::ref<usb> m_usb;
   u8 m_number;
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

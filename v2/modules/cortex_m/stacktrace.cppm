@@ -18,7 +18,7 @@ import std;
 
 import hal;
 
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 /**
  * @brief Record the calls that led to the caller
  *
@@ -70,4 +70,4 @@ namespace hal::cortex_m {
  */
 export [[nodiscard]] std::span<hal::uptr> stacktrace(
   std::span<hal::uptr> p_addresses) noexcept;
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2

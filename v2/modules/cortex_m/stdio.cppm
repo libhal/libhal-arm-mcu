@@ -22,7 +22,7 @@ import std;
 
 import hal;
 
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 namespace {
 // The serial port stdin, stdout and stderr use. Null until connect_stdio() is
 // called. Only read with picolibc, below.
@@ -75,11 +75,11 @@ export void connect_stdio(hal::static_ref<hal::serial> p_serial)
   stdio_serial = &p_serial.get();
   stdin_position = 0;
 }
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2
 
 // These are picolibc's FILE objects, so they only exist with picolibc.
 #if defined(__PICOLIBC__)
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 namespace {
 // picolibc hands over one character per put() call, so the characters are
 // collected here and written to the port together.
@@ -174,7 +174,7 @@ FILE output_stream = {
 };
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 }  // namespace
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2
 
 extern "C"
 {

@@ -27,7 +27,7 @@ import :power;
 import :clock;
 import :dma;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 /// SCL and SDA pins of a supported I2C peripheral
 struct i2c_pins
@@ -250,4 +250,4 @@ void dma_i2c::driver_transaction(hal::byte p_address,
 {
   m_driver.transaction(p_address, p_data_out, p_data_in, m_transmit, m_receive);
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

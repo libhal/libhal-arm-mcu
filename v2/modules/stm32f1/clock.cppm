@@ -22,7 +22,7 @@ import hal.util;
 import :constants;
 import :power;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 
 /// @cond INTERNAL
 /// Bit masks for the CFGR register
@@ -292,4 +292,4 @@ export hal::hertz frequency(peripheral p_id);
  */
 export void maximum_speed_using_internal_oscillator();
 
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

@@ -30,7 +30,7 @@ import :power;
 import :clock;
 import :usb;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 /// Register map for the USB peripheral (RM0008 section 23.5)
 struct usb_reg_t
@@ -804,4 +804,4 @@ template class usb::endpoints<hal::usb::bulk_in_endpoint,
                               hal::usb::bulk_out_endpoint>;
 template class usb::endpoints<hal::usb::interrupt_in_endpoint,
                               hal::usb::interrupt_out_endpoint>;
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

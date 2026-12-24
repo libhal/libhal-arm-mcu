@@ -22,7 +22,7 @@ import hal.util;
 import :pwm;
 import :registers;
 
-namespace hal::stm32_generic {
+namespace hal::stm32_generic::inline v2 {
 /**
  * @brief A timer that starts another peripheral's work at a steady rate
  *
@@ -128,4 +128,4 @@ public:
 private:
   timer_reg* m_reg;
 };
-}  // namespace hal::stm32_generic
+}  // namespace hal::stm32_generic::inline v2

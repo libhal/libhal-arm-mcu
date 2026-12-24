@@ -24,7 +24,7 @@ import :constants;
 import :pin;
 import :timer;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /// Settings for a `pwm`
 export struct pwm_settings
 {
@@ -208,4 +208,4 @@ private:
     return index;
   }
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

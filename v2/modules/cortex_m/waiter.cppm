@@ -21,7 +21,7 @@ import hal.util;
 
 import :system_control;
 
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 /**
  * @brief Bare-metal waiter that sleeps the CPU with WFI while blocked.
  *
@@ -162,4 +162,4 @@ private:
   // Last, so the timer stops calling m_wakeup before it is destroyed.
   hal::subscription m_wakeup_subscription;
 };
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2

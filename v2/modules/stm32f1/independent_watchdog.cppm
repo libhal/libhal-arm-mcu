@@ -22,7 +22,7 @@ import hal.util;
 import :constants;
 import :power;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 
 /**
  * @brief STM32F1 Independent Watchdog (IWDG)
@@ -120,4 +120,4 @@ public:
   void clear_flag();
 };
 
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

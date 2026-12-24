@@ -24,7 +24,7 @@ import :constants;
 import :power;
 import :dma;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 /// Channels the requests use: DMA1 channels 1 to 7 are indexes 0 to 6, DMA2
 /// channels 1 and 2 are indexes 7 and 8. Supporting a request on DMA2
@@ -471,4 +471,4 @@ bool dma_channel::failed() const noexcept
   return not hal::bit_is_set<dma::enable>(channel.configuration) and
          (channel.transfer_amount != 0);
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

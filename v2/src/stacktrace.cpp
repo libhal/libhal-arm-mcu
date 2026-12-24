@@ -25,7 +25,7 @@ import hal;
 import hal.util;
 
 #if defined(__arm__)
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 /// One entry of the exception index table (`.ARM.exidx`)
 struct exception_index_entry
 {
@@ -35,7 +35,7 @@ struct exception_index_entry
   /// is set, else a prel31 offset to them in the exception table
   hal::u32 content;
 };
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2
 
 // Provided by picolibc's linker script
 extern "C"
@@ -50,7 +50,7 @@ extern "C"
 }
 #endif
 
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 #if defined(__arm__)
 namespace {
 constexpr std::size_t stack_pointer = 13;
@@ -476,4 +476,4 @@ bool cross_interrupt_frame(register_file& p_registers, readable_memory p_memory)
   return p_addresses.first(0);
 #endif
 }
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2

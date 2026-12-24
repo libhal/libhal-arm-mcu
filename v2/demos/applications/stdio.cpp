@@ -26,6 +26,11 @@ import hal;
 void application()
 {
   // initialize_platform() connected stdin, stdout and stderr to the console.
+  // With the console's interrupt, stdin sleeps until input arrives instead of
+  // checking for it every millisecond.
+  hal::cortex_m::connect_stdio(resources::console(),
+                               resources::console_interrupt());
+
   std::uint32_t count = 0;
   while (true) {
     std::printf("[%" PRIu32 "] Type a line: ", count);

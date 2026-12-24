@@ -27,7 +27,7 @@ import hal.util;
  * @brief libhal drivers for the ARM Cortex-M series of processors
  *
  */
-namespace hal::cortex_m {
+namespace hal::cortex_m::inline v2 {
 /// @cond INTERNAL
 /// Structure type to access the System Control Block (SCB).
 struct scb_registers_t
@@ -300,4 +300,4 @@ export [[noreturn]] void reset()
   // System reset is asynchronous, so the code needs to wait.
   hal::halt();
 }
-}  // namespace hal::cortex_m
+}  // namespace hal::cortex_m::inline v2

@@ -20,7 +20,7 @@ import hal;
 import hal.util;
 import hal.arm_mcu.cortex_m;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /// Number of bits between each enable register
 constexpr u32 bus_id_offset = 32;
 /// Bit position of AHB
@@ -278,4 +278,4 @@ export enum class irq : cortex_m::irq_t
   max,
 };
 // NOLINTEND(performance-enum-size)
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

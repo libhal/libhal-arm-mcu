@@ -23,7 +23,7 @@ import hal.arm_mcu.stm32_generic;
 import :constants;
 import :dma;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 
 /**
  * @brief Analog input pins available to `adc1` and `adc2`
@@ -278,4 +278,4 @@ private:
   /// How far TIM3 counts during one conversion
   u16 m_conversion_counts = 0;
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

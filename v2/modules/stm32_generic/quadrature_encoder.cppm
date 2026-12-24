@@ -22,7 +22,7 @@ import hal.arm_mcu.cortex_m;
 
 import :registers;
 
-namespace hal::stm32_generic {
+namespace hal::stm32_generic::inline v2 {
 /**
  * @brief A quadrature encoder count shared by the STM32 timers
  *
@@ -232,4 +232,4 @@ private:
   i64 volatile m_position = 0;
   u32 volatile m_checkpoint = 0;
 };
-}  // namespace hal::stm32_generic
+}  // namespace hal::stm32_generic::inline v2

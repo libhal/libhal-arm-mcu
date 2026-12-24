@@ -26,7 +26,7 @@ import :power;
 import :clock;
 import :dma;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 /// Clock, CIPO and COPI pins of a supported SPI peripheral
 struct spi_pins
@@ -180,4 +180,4 @@ void spi::driver_transfer(mem::scatter_span<hal::byte const> p_data_out,
                     transmit.has_value() ? &*transmit : nullptr,
                     receive.has_value() ? &*receive : nullptr);
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

@@ -18,7 +18,7 @@ import std;
 
 import hal;
 
-namespace hal::stm32_generic {
+namespace hal::stm32_generic::inline v2 {
 /// The most bytes one DMA transfer can move. The transfer count register of
 /// every STM32 DMA controller is 16 bits wide.
 export constexpr std::size_t max_dma_transfer = 65'535;
@@ -52,4 +52,4 @@ concept byte_dma_channel = requires(T& p_channel,
   { p_channel.remaining() } -> std::convertible_to<std::size_t>;
   { p_channel.failed() } -> std::convertible_to<bool>;
 };
-}  // namespace hal::stm32_generic
+}  // namespace hal::stm32_generic::inline v2

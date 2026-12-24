@@ -33,7 +33,7 @@ import :dma;
 import :timer;
 import :adc;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 /// ADC register map
 struct adc_reg_t
@@ -542,4 +542,4 @@ void adc::stream::stop() noexcept
   // any channel doesn't take it for its own.
   [[maybe_unused]] u32 const unwanted = reg.regular_data;
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

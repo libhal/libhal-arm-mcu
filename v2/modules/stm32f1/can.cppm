@@ -22,7 +22,7 @@ import hal.util;
 import :constants;
 import :pin;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /// The receive FIFO a filter bank sends the messages it accepts to
 export enum class can_fifo : hal::u8
 {
@@ -363,4 +363,4 @@ private:
   /// Filters that allow something
   std::bitset<Count> m_allowing{};
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

@@ -24,7 +24,7 @@ import :constants;
 import :power;
 import :dma;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 namespace {
 /// Channels the requests use: DMA1 channels 1 to 7 are indexes 0 to 6, DMA2
 /// channels 1 and 2 are indexes 7 and 8. Supporting a request on DMA2
@@ -38,31 +38,32 @@ constexpr std::size_t dma1_channel_count = 7;
 constexpr u8 channel_index(dma_request p_request)
 {
   switch (p_request) {
-    case dma_request::adc1:
+    using enum dma_request;
+    case adc1:
       return 0;
-    case dma_request::spi1_rx:
-    case dma_request::usart3_tx:
+    case spi1_rx:
+    case usart3_tx:
       return 1;
-    case dma_request::spi1_tx:
-    case dma_request::usart3_rx:
+    case spi1_tx:
+    case usart3_rx:
       return 2;
-    case dma_request::spi2_rx:
-    case dma_request::usart1_tx:
-    case dma_request::i2c2_tx:
+    case spi2_rx:
+    case usart1_tx:
+    case i2c2_tx:
       return 3;
-    case dma_request::spi2_tx:
-    case dma_request::usart1_rx:
-    case dma_request::i2c2_rx:
+    case spi2_tx:
+    case usart1_rx:
+    case i2c2_rx:
       return 4;
-    case dma_request::usart2_rx:
-    case dma_request::i2c1_tx:
+    case usart2_rx:
+    case i2c1_tx:
       return 5;
-    case dma_request::usart2_tx:
-    case dma_request::i2c1_rx:
+    case usart2_tx:
+    case i2c1_rx:
       return 6;
-    case dma_request::spi3_rx:
+    case spi3_rx:
       return 7;
-    case dma_request::spi3_tx:
+    case spi3_tx:
       return 8;
   }
   std::unreachable();
@@ -495,4 +496,4 @@ bool dma_channel::failed() const noexcept
   return not hal::bit_is_set<dma::enable>(channel.configuration) and
          (channel.transfer_amount != 0);
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

@@ -23,7 +23,7 @@ import hal.util;
 import :claim;
 import :constants;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /// @cond INTERNAL
 /// Register map for the Reset and Clock Control (RCC) peripheral
 struct reset_and_clock_control_t
@@ -247,4 +247,4 @@ export void reset_peripheral(peripheral p_peripheral) noexcept
   hal::bit_modify(*info.reg).set(info.mask);
   hal::bit_modify(*info.reg).clear(info.mask);
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

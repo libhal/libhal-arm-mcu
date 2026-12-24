@@ -21,7 +21,7 @@ import hal.util;
 
 import :pin;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 
 /**
  * @brief Maximum output slew-rate for a push-pull/open-drain output pin
@@ -198,4 +198,4 @@ private:
 
   pin m_pin;
 };
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2

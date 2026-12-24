@@ -21,7 +21,7 @@ import std;
 import hal;
 import hal.arm_mcu.cortex_m;
 
-namespace hal::stm32f1 {
+namespace hal::stm32f1::inline v2 {
 /**
  * @brief Claim a resource for one driver, if no driver has claimed it yet
  *
@@ -65,6 +65,6 @@ void claim_or_throw(std::bitset<N>& p_claimed,
     throw hal::device_or_resource_busy(p_instance);
   }
 }
-}  // namespace hal::stm32f1
+}  // namespace hal::stm32f1::inline v2
 
 /// @endcond

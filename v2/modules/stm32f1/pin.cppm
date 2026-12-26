@@ -298,14 +298,15 @@ export enum class mco_source : std::uint8_t
 };
 
 /**
- * @brief Remap pins for can bus peripheral
+ * @brief The pairs of pins that CAN1 can use
  *
+ * Each name has the TX pin first, then the RX pin.
  */
 export enum class can_pins : std::uint8_t
 {
-  pa11_pa12 = 0b00,
+  pa12_pa11 = 0b00,
   pb9_pb8 = 0b10,
-  pd0_pd1 = 0b11,
+  pd1_pd0 = 0b11,
 };
 
 /// @cond INTERNAL

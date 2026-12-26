@@ -363,10 +363,10 @@ can_pin_pair pins_for(can_pins p_pins)
     case can_pins::pb9_pb8:
       return { .rx = { .port = 'B', .pin = 8 },
                .tx = { .port = 'B', .pin = 9 } };
-    case can_pins::pd0_pd1:
+    case can_pins::pd1_pd0:
       return { .rx = { .port = 'D', .pin = 0 },
                .tx = { .port = 'D', .pin = 1 } };
-    case can_pins::pa11_pa12:
+    case can_pins::pa12_pa11:
     default:
       return { .rx = { .port = 'A', .pin = 11 },
                .tx = { .port = 'A', .pin = 12 } };

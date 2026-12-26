@@ -32,6 +32,11 @@ These drivers always use the same pins for each peripheral.
 | `polled_i2c` and `dma_i2c` | `i2c2` | SCL: PB10, SDA: PB11 |
 | `usb` | USB | D-: PA11, D+: PA12 |
 
+- **`spi3`:** of the STM32F103 chips, only those with at least 256 KB of flash
+  memory have it. An STM32F103C8 doesn't.
+- **`usart3` and `i2c2`** use the same pins, so a program can only use one of
+  them.
+
 ## Pins that you choose
 
 ### CAN
@@ -65,7 +70,8 @@ Each pin belongs to one channel of a timer. `pwm` can use all four channels, and
 | `timer5` | PA0 | PA1 | PA2 | PA3 |
 | `timer8` | PC6 | PC7 | PC8 | PC9 |
 
-Only larger chips have `timer5` and `timer8`.
+Of the STM32F103 chips, only those with at least 256 KB of flash memory have
+`timer5` and `timer8`.
 
 Not all pins of a timer work together. If yours don't, your program doesn't
 compile, and the error message says why.

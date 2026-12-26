@@ -11,7 +11,7 @@ STM32F1 APIs
    :stub-columns: 1
 
    * - Signals and pins
-     - :doc:`ADC <adc>`, :doc:`GPIO <gpio>`, :doc:`Pin <pin>`
+     - :doc:`Pins of each peripheral <peripheral_pins>`, :doc:`ADC <adc>`, :doc:`GPIO <gpio>`, :doc:`Pin <pin>`
    * - Communication
      - :doc:`CAN <can>`, :doc:`I2C <i2c>`, :doc:`SPI <spi>`, :doc:`USART <usart>`, :doc:`USB <usb>`
    * - Timing and motion
@@ -33,6 +33,7 @@ STM32F1 APIs
    gpio
    i2c
    independent_watchdog
+   peripheral_pins
    pin
    power
    pwm

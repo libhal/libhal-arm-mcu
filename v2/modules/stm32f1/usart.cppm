@@ -34,6 +34,12 @@ namespace hal::stm32f1::inline v2 {
  * and `usart3` are supported. `uart4` and `uart5` use a different pin/DMA
  * mapping that is not yet implemented by this driver.
  *
+ * Each USART uses these pins:
+ *
+ * - `usart1`: TX is PA9 and RX is PA10
+ * - `usart2`: TX is PA2 and RX is PA3
+ * - `usart3`: TX is PB10 and RX is PB11
+ *
  * Writes block until every byte is sent. Received bytes are written into the
  * receive buffer by DMA without any CPU involvement. `receive_count()`
  * counts every byte DMA has written, using the DMA channel's transfer

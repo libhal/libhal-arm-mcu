@@ -120,8 +120,8 @@ class libhal_arm_mcu_conan(ConanFile):
         # TODO(#228): drop include_prerelease once libhal 5.0.0 and libhal-util
         # 6.0.0 are released.
         # 5.0.0-alpha.44 is the first with hal::usb::inline v5
-        self.requires("libhal/[>=5.0.0-alpha.44 <6, include_prerelease]")
-        self.requires("libhal-util/[>=6.0.0-alpha.26 <7, include_prerelease]")
+        self.requires("libhal/[>=5.0.0-alpha.46 <6, include_prerelease]")
+        self.requires("libhal-util/[>=6.0.0-alpha.32 <7, include_prerelease]")
         self.requires("scatter_span/[>=0.3.0 <1]")
 
     def layout(self):

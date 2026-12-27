@@ -156,7 +156,7 @@ public:
   ~channel();
 
 private:
-  u16 driver_read() override;
+  upercent16 driver_read() override;
 
   hal::ref<adc> m_manager;
   adc_pins m_pin;

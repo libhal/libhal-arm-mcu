@@ -329,9 +329,9 @@ adc::channel::~channel()
   release_pin(selected);
 }
 
-u16 adc::channel::driver_read()
+upercent16 adc::channel::driver_read()
 {
-  return m_manager->read(m_pin);
+  return upercent16(m_manager->read(m_pin));
 }
 
 adc::stream::stream(hal::ref<adc> p_manager, adc_pins p_pin, hal::hertz p_rate)

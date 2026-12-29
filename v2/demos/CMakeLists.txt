@@ -74,6 +74,7 @@ set(DEMOS
     i2c
     pwm
     quadrature_encoder
+    rtc_clock
     spi
     stacktrace
     stdio

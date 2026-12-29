@@ -15,7 +15,7 @@ STM32F1 APIs
    * - Communication
      - :doc:`CAN <can>`, :doc:`I2C <i2c>`, :doc:`SPI <spi>`, :doc:`USART <usart>`, :doc:`USB <usb>`
    * - Timing and motion
-     - :doc:`Timer <timer>`, :doc:`PWM <pwm>`, :doc:`Quadrature encoder <quadrature_encoder>`
+     - :doc:`Timer <timer>`, :doc:`RTC clock <rtc_clock>`, :doc:`PWM <pwm>`, :doc:`Quadrature encoder <quadrature_encoder>`
    * - System control
      - :doc:`Clock <clock>`, :doc:`Power <power>`, :doc:`Independent watchdog <independent_watchdog>`
    * - Data transfer and definitions
@@ -38,6 +38,7 @@ STM32F1 APIs
    power
    pwm
    quadrature_encoder
+   rtc_clock
    spi
    timer
    usart

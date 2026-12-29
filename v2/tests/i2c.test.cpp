@@ -157,9 +157,14 @@ private:
   {
   }
 
-  bool driver_block_for(hal::time_duration p_timeout) override
+  hal::u64 driver_start_timeout(hal::time_duration p_timeout) override
   {
     longest_timeout = std::max(longest_timeout, p_timeout);
+    return 0;
+  }
+
+  bool driver_block_until(timeout&) override
+  {
     return false;
   }
 

@@ -31,8 +31,11 @@ namespace hal::cortex_m::inline v2 {
  * notified. Timeouts and sleeps are measured by a `hal::timed_interrupt`,
  * whose interrupt wakes the CPU when the time is up.
  *
- * The timing granularity of `block_for()` and `sleep_for()` is the tick period
- * of the timer.
+ * The timing granularity of every wait is the tick period of the timer.
+ *
+ * There is only one timer, so it can only measure one wait at a time. If the
+ * context waits for something else between `start_timeout()` and
+ * `block_until()`, that timeout starts over from its full length.
  *
  * Usage:
  *
@@ -54,9 +57,9 @@ public:
    * outlive every driver that can block or notify. In practice that means it
    * needs static storage.
    *
-   * @param p_timer - timer used to end `block_for()` timeouts and
-   * `sleep_for()` durations. The waiter registers its own callback with it,
-   * so it must not already have one, and it must outlive the waiter.
+   * @param p_timer - timer used to end timeouts and `sleep_for()` durations.
+   * The waiter registers its own callback with it, so it must not already have
+   * one, and it must outlive the waiter.
    * @throws hal::subscription_busy - if p_timer already has a callback
    */
   explicit wfi_waiter(hal::ref<hal::timed_interrupt> p_timer
@@ -115,15 +118,32 @@ private:
     m_notified = false;
   }
 
-  bool driver_block_for(time_duration p_timeout) override
+  u64 driver_start_timeout(time_duration p_timeout) override
   {
     start_timer(p_timeout);
-    sleep_until([this]() { return m_notified or m_wakeup.m_expired; });
-    stop_timer();
+    return m_timer_use;
+  }
 
-    bool const notified = m_notified;
+  bool driver_block_until(timeout& p_timeout) override
+  {
+    if (p_timeout.late) {
+      m_notified = false;
+      return false;
+    }
+
+    if (p_timeout.state != m_timer_use) {
+      // Another wait used the timer, so how much time is left isn't known
+      p_timeout.state = driver_start_timeout(p_timeout.limit);
+    }
+
+    sleep_until([this]() { return m_notified or m_wakeup.m_expired; });
+
+    if (not m_notified) {
+      return false;
+    }
     m_notified = false;
-    return notified;
+    p_timeout.late = m_wakeup.m_expired;
+    return true;
   }
 
   void driver_sleep_for(time_duration p_duration) override
@@ -142,14 +162,13 @@ private:
 
   void start_timer(time_duration p_delay)
   {
+    // A timeout that ended with a notification leaves the timer running, so
+    // stop it before clearing the flag that it sets.
+    m_timer->cancel();
     m_wakeup.m_expired = false;
+    m_timer_use++;
     m_timer->schedule(std::max(p_delay, time_duration::zero()),
                       hal::timer_mode::one_shot);
-  }
-
-  void stop_timer()
-  {
-    m_timer->cancel();
   }
 
   inline static wfi_waiter* s_installed = nullptr;
@@ -158,6 +177,9 @@ private:
   hal::waiter_provider m_previous_provider = nullptr;
   wfi_waiter* m_previous_installed = nullptr;
   wakeup m_wakeup{};
+  /// Goes up each time the timer starts, so a timeout can tell whether the
+  /// timer is still measuring it
+  u32 m_timer_use = 0;
   bool volatile m_notified = false;
   // Last, so the timer stops calling m_wakeup before it is destroyed.
   hal::subscription m_wakeup_subscription;

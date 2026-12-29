@@ -126,7 +126,7 @@ class libhal_arm_mcu_conan(ConanFile):
         # TODO(#228): drop include_prerelease once libhal 5.0.0 and libhal-util
         # 6.0.0 are released.
         # libhal 5.0.0-alpha.47 changed the layout of its exceptions.
-        self.requires("libhal/[>=5.0.0-alpha.47 <6, include_prerelease]")
+        self.requires("libhal/[>=5.0.0-alpha.48 <6, include_prerelease]")
         self.requires("libhal-util/[>=6.0.0-alpha.33 <7, include_prerelease]")
         self.requires("scatter_span/[>=0.3.0 <1]")
 

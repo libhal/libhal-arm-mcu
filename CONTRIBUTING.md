@@ -21,6 +21,11 @@ with the phrase `.take` in it to get assigned by our github actions.
    small PRs such as fixing typos, fixing up documentation or removing
    unnecessary headers.
 
+### Adding support for a chip
+
+[Adding a Cortex-M chip](v2/ADDING_A_CHIP.md) explains how to add a new
+microcontroller to the libhal 5 version of this library.
+
 ### Code Reviews
 
 All submissions, including submissions by project members, require review. We

@@ -277,7 +277,7 @@ hal::static_ref<hal::spi_channel> spi_channel()
   using namespace mp_units::si::unit_symbols;
   static hal::no_op_lock single_context;
   static hal::spi_bus_manager spi1(
-    [] { return hal::stm32f1::spi(hal::stm32f1::peripheral::spi1); },
+    [] { return hal::stm32f1::dma_spi(hal::stm32f1::peripheral::spi1); },
     single_context);
   static hal::stm32f1::output_pin chip_select({ .port = 'A', .pin = 4 });
   static hal::spi_bus_channel channel(

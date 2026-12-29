@@ -269,16 +269,6 @@ dma_channel::dma_channel(dma_request p_request,
   cortex_m::enable_interrupt(interrupt_for(m_index), p_handler);
 }
 
-std::optional<dma_channel> dma_channel::try_claim(
-  dma_request p_request) noexcept
-{
-  if (not claim_channel(channel_index(p_request))) {
-    return std::nullopt;
-  }
-  return std::optional<dma_channel>(
-    std::in_place, claimed_key{}, channel_index(p_request));
-}
-
 std::optional<dma_channel> dma_channel::try_claim_any() noexcept
 {
   for (u8 index = 0; index < dma1_channel_count; index++) {

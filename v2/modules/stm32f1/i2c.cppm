@@ -156,7 +156,8 @@ private:
  * It claims the peripheral's DMA channels for as long as it lives: DMA1
  * channels 6 (transmit) and 7 (receive) for `i2c1`, 4 and 5 for `i2c2`.
  * Other drivers whose requests use those channels can't use DMA meanwhile:
- * USART2 receive for `i2c1`, and USART1 receive and SPI2 for `i2c2`. If one
+ * USART2 receive for `i2c1`, and USART1 receive and `dma_spi` on `spi2` for
+ * `i2c2`. If one
  * of them holds a channel first, construction throws; use
  * `hal::stm32f1::polled_i2c` instead.
  *

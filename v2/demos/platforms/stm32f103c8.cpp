@@ -97,6 +97,13 @@ hal::static_ref<hal::steady_clock> wide_timer_clock()
   return tim1_tim4;
 }
 
+hal::static_ref<hal::steady_clock> rtc_clock()
+{
+  // Throws hal::timed_out on a board without a 32.768 kHz crystal
+  static hal::stm32f1::rtc_clock clock;
+  return clock;
+}
+
 /// TIM3 with only PB1 (CH4): MicroMod A1, pin 38
 using timer3_pwm = hal::stm32f1::pwm<hal::stm32f1::timer3::pb1>;
 
@@ -294,6 +301,7 @@ void initialize_platform()
   // 72 MHz. The USB peripheral needs exactly 48 MHz, which is 72 MHz / 1.5.
   hal::stm32f1::configure_clocks(hal::stm32f1::clock_tree{
     .high_speed_external = 8 * mp_units::si::unit_symbols::MHz,
+    .low_speed_external = 32'768 * mp_units::si::unit_symbols::Hz,
     .pll = {
       .enable = true,
       .source = hal::stm32f1::pll_source::high_speed_external,
@@ -303,6 +311,10 @@ void initialize_platform()
       }
     },
     .system_clock = hal::stm32f1::system_clock_select::pll,
+    .rtc = {
+      .enable = true,
+      .source = hal::stm32f1::rtc_source::low_speed_external,
+    },
     .ahb = {
       .divider = hal::stm32f1::ahb_divider::divide_by_1,
       .apb1 = {

@@ -435,6 +435,30 @@ hal::hertz usb_frequency()
   return (pll * 2) / 3;
 }
 
+hal::hertz rtc_frequency()
+{
+  auto const rtc_settings = rtc_register::reg().get();
+  if (not bit_is_set<rtc_register::rtc_enable>(rtc_settings)) {
+    return 0 * Hz;
+  }
+
+  auto const source =
+    bit_extract<rtc_register::rtc_source_select>(rtc_settings);
+  switch (static_cast<rtc_source>(source)) {
+    using enum rtc_source;
+    case low_speed_external:
+      return low_speed_external_frequency;
+    case low_speed_internal:
+      return internal_low_speed_oscillator;
+    case high_speed_external_divided_by_128:
+      return high_speed_external_frequency / 128;
+    case no_clock:
+      [[fallthrough]];
+    default:
+      return 0 * Hz;
+  }
+}
+
 }  // namespace
 
 /// @return the clock rate frequency of a peripheral
@@ -446,6 +470,8 @@ hal::hertz frequency(peripheral p_id)
       return pll_frequency();
     case usb:
       return usb_frequency();
+    case rtc:
+      return rtc_frequency();
     case flitf:
       return internal_high_speed_oscillator;
 

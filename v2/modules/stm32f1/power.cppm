@@ -110,7 +110,7 @@ rcc_register_info get_reset_register_info(peripheral p_peripheral) noexcept
 /// mustn't throw.
 constinit std::bitset<peripheral_count> claimed_peripherals{};
 
-static_assert(hal::value(peripheral::independent_watchdog) < peripheral_count,
+static_assert(hal::value(peripheral::rtc) < peripheral_count,
               "peripheral_count must cover every peripheral value");
 
 /// @throws hal::argument_out_of_domain - if the value isn't a peripheral

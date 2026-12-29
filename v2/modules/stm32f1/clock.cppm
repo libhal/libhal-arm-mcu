@@ -96,9 +96,10 @@ struct rtc_register
 
 /// @endcond
 
-/// Constant for the frequency of the LSE
+/// Typical frequency of the internal low speed oscillator (LSI). It can be
+/// anywhere from 30 kHz to 60 kHz.
 export constexpr auto internal_low_speed_oscillator =
-  20 * mp_units::si::unit_symbols::kHz;
+  40 * mp_units::si::unit_symbols::kHz;
 
 /// Constant for the frequency of the HSE
 export constexpr auto internal_high_speed_oscillator =
@@ -288,7 +289,8 @@ export struct clock_tree
 ///      https://www.st.com/resource/en/reference_manual/cd00171190-stm32f101xx-stm32f102xx-stm32f103xx-stm32f105xx-and-stm32f107xx-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf#page=126
 export void configure_clocks(clock_tree p_clock_tree);
 
-/// @return the clock rate frequency of a peripheral
+/// @return the clock rate frequency of a peripheral. For `peripheral::rtc`,
+/// 0 Hz if configure_clocks() didn't turn its clock on.
 export hal::hertz frequency(peripheral p_id);
 
 /**

@@ -152,6 +152,7 @@
         "usart",
         "usartdiv",
         "vectkey",
+        "vbat",
         "wkup",
         "wrpr"
     ]

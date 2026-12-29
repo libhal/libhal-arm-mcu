@@ -36,6 +36,9 @@ You also need a board with the chip, and a way to flash programs onto it. A
 debugger is highly recommended. See [Debugging
 Firmware](https://libhal.github.io/5/user_guide/debugging/).
 
+Submit each step as its own pull request, in a [stack](#share-it). You can then
+continue with the next step while the previous one is being reviewed.
+
 These are the steps. A 🏁 marks a milestone, where something new works:
 
 1. **A Conan profile**, which selects the chip
@@ -740,9 +743,39 @@ DMA][without_dma]. If the peripheral has a FIFO, that driver should use it.
 
 ## Share it
 
-Open a separate pull request for each step, instead of a single large one at the
-end. Small pull requests are faster to review, and allow problems to be found
-early.
+**Submit your work as a [stack of pull requests][stacks], with one pull request
+for each step, and one for each driver.** Don't open a single large one at the
+end. In a stack, each pull request builds on the one below it, and only shows
+its own changes. Small pull requests are faster to review, and allow problems to
+be found early.
+
+The Conan profile is in a different repo, so it needs its own pull request in
+[conan-config2](https://github.com/libhal/conan-config2). The other steps are
+the stack. With version 2.90 or later of the [GitHub
+CLI](https://cli.github.com/), you can create it like this:
+
+```bash
+gh extension install github/gh-stack
+
+gh stack init my-chip-linker-script
+# Add the linker script, and commit it
+
+gh stack add my-chip-first-program
+# Add the platform file, and commit it
+
+# Push the branches, and create the pull requests
+gh stack submit
+```
+
+For each further step, run `gh stack add` again, commit your changes, and run
+`gh stack submit`. You can also create a stack on GitHub's website.
+
+> [!NOTE]
+> **Stacks don't work from a fork**
+>
+> GitHub requires all branches of a stack to be in the same repo. If you can't
+> push to this repo, open the pull requests one at a time instead: open the next
+> one when the previous one is merged.
 
 Describe the board that you used, and the tests that you performed. If a driver
 wasn't tested on hardware, add a warning to its documentation, and open an issue
@@ -755,4 +788,5 @@ for the missing test.
 [driver_guidelines]: https://libhal.github.io/5/contributor_guide/driver_guidelines/
 [with_dma]: https://libhal.github.io/5/contributor_guide/driver_guidelines/#drivers-that-use-dma
 [without_dma]: https://libhal.github.io/5/contributor_guide/driver_guidelines/#drivers-that-dont-use-dma
+[stacks]: https://docs.github.com/en/pull-requests/get-started/stacked-prs-quickstart
 [writing_a_driver]: https://libhal.github.io/5/contributor_guide/writing_a_driver/

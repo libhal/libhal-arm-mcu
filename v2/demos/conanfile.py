@@ -41,8 +41,8 @@ class demos(ConanFile):
         self.requires("libhal-arm-mcu/latest")
         # TODO(#228): drop include_prerelease once libhal 5.0.0 and libhal-util
         # 6.0.0 are released.
-        self.requires("libhal/[>=5.0.0-alpha.46 <6, include_prerelease]")
-        self.requires("libhal-util/[>=6.0.0-alpha.32 <7, include_prerelease]")
+        self.requires("libhal/[>=5.0.0-alpha.47 <6, include_prerelease]")
+        self.requires("libhal-util/[>=6.0.0-alpha.33 <7, include_prerelease]")
         # For the usb demo's enumerator and serial port
         self.requires("libhal-usb/[>=0.0.6 <0.1]")
         self.requires("libexcept/[>=0.1.14 <0.2]")

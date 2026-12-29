@@ -278,7 +278,8 @@ If the `.data` or `.bss` sections must initialized manually, there are functions
 provided:
 
 ```C++
-#include <libhal-armcortex/startup.hpp>
+#include <libhal-arm-mcu/startup.hpp>
+#include <libhal-arm-mcu/system_control.hpp>
 
 hal::cortex_m::initialize_data_section();
 hal::cortex_m::initialize_bss_section();

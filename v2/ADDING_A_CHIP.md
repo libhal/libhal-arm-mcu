@@ -177,7 +177,7 @@ sets the other variables to zero, calls the constructors of global objects, and
 then calls `main()`. You don't have to write startup code for a new chip.
 
 <details>
-<summary>How is the linker script selected?</summary>
+<summary>❓ <b>How is the linker script selected?</b></summary>
 
 The build passes your script and `picolibc_llvm.ld` to the linker
 automatically. If your script has the same name as the platform, such as
@@ -192,7 +192,7 @@ don't affect the memory. The STM32F103C8 and the STM32F103R8 therefore both use
 </details>
 
 <details>
-<summary>What if the chip needs other data in its flash memory?</summary>
+<summary>❓ <b>What if the chip needs other data in its flash memory?</b></summary>
 
 Some chips expect more than the interrupt table at the start of the flash
 memory. For example, the RP2040 expects a small bootloader in the first 256
@@ -202,7 +202,7 @@ your issue.
 </details>
 
 <details>
-<summary>Can an application use its own linker script?</summary>
+<summary>❓ <b>Can an application use its own linker script?</b></summary>
 
 Yes. Set the option `use_default_linker_script` of libhal-arm-mcu to
 `False`, and pass your script to the linker with `-T`. It then replaces all
@@ -286,7 +286,7 @@ conan build v2/demos -pr:a hal/tc/llvm-23 -pr hal/mcu/YOUR_CHIP
 > for `console()`.
 
 <details>
-<summary>The demo builds, but doesn't run</summary>
+<summary>🔧 <b>The demo builds, but doesn't run</b></summary>
 
 Check the following:
 
@@ -389,7 +389,7 @@ number as the index of a `constexpr` table, which contains the address of
 each register.
 
 <details>
-<summary>How do claims use these numbers?</summary>
+<summary>❓ <b>How do claims use these numbers?</b></summary>
 
 `claim()` sets the bit of a peripheral in a `std::bitset`, so that two
 drivers can't use the same peripheral. See [Power, claims and
@@ -495,7 +495,7 @@ Every driver depends on the following modules:
   alternate functions, such as the TX pin of a UART.
 
 <details>
-<summary>Why is there no interface for configuring pins?</summary>
+<summary>❓ <b>Why is there no interface for configuring pins?</b></summary>
 
 The settings of a pin are very different on each chip. For example:
 

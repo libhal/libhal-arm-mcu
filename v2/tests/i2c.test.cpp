@@ -157,14 +157,15 @@ private:
   {
   }
 
-  hal::u64 driver_start_timeout(hal::time_duration p_timeout) override
+  time_point driver_now() override
   {
-    longest_timeout = std::max(longest_timeout, p_timeout);
-    return 0;
+    return time_point{};
   }
 
-  bool driver_block_until(timeout&) override
+  bool driver_block_until(time_point p_deadline) override
   {
+    // Time stands still, so a deadline is as far away as its timeout
+    longest_timeout = std::max(longest_timeout, p_deadline.time_since_epoch());
     return false;
   }
 

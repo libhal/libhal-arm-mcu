@@ -28,20 +28,21 @@ namespace hal::cortex_m::inline v2 {
  * This is the waiter provider for single-context ARM Cortex-M applications:
  * everything runs from `main()` and interrupts. A context that blocks puts the
  * CPU to sleep until an interrupt arrives, then re-checks whether it was
- * notified. Timeouts and sleeps are measured by a `hal::timed_interrupt`,
- * whose interrupt wakes the CPU when the time is up.
+ * notified.
  *
- * The timing granularity of every wait is the tick period of the timer.
+ * A `hal::steady_clock` tells the time, and a `hal::timed_interrupt` wakes the
+ * CPU when a wait has to end. The timing granularity of every wait is the tick
+ * period of the slower of the two.
  *
- * There is only one timer, so it can only measure one wait at a time. If the
- * context waits for something else between `start_timeout()` and
- * `block_until()`, that timeout starts over from its full length.
+ * Every deadline is a time on the clock, so any number of them can be in use at
+ * once, although there is only one timer.
  *
  * Usage:
  *
  * @code
  * static hal::cortex_m::systick_timer timer(cpu_frequency);
- * static hal::cortex_m::wfi_waiter waiter(timer);  // installs itself
+ * static hal::cortex_m::dwt_counter clock(cpu_frequency);
+ * static hal::cortex_m::wfi_waiter waiter(timer, clock);  // installs itself
  * hal::sleep_for(10ms);
  * @endcode
  */
@@ -60,11 +61,18 @@ public:
    * @param p_timer - timer used to end timeouts and `sleep_for()` durations.
    * The waiter registers its own callback with it, so it must not already have
    * one, and it must outlive the waiter.
+   * @param p_clock - tells the time for deadlines. Don't use the same object
+   * in an interrupt: a clock such as `hal::cortex_m::dwt_counter` can jump
+   * ahead if an interrupt reads it while the waiter does. Give the interrupt a
+   * clock object of its own instead.
    * @throws hal::subscription_busy - if p_timer already has a callback
    */
   explicit wfi_waiter(hal::ref<hal::timed_interrupt> p_timer
+                      [[clang::lifetimebound]],
+                      hal::ref<hal::steady_clock> p_clock
                       [[clang::lifetimebound]])
     : m_timer(p_timer)
+    , m_clock(p_clock)
     , m_wakeup_subscription(p_timer->on_expire(m_wakeup))
   {
     // Set s_installed first, so the provider never returns a null waiter.
@@ -118,31 +126,22 @@ private:
     m_notified = false;
   }
 
-  u64 driver_start_timeout(time_duration p_timeout) override
+  time_point driver_now() override
   {
-    start_timer(p_timeout);
-    return m_timer_use;
+    return time_point(
+      hal::duration_from_cycles(m_clock->frequency(), m_clock->uptime()));
   }
 
-  bool driver_block_until(timeout& p_timeout) override
+  bool driver_block_until(time_point p_deadline) override
   {
-    if (p_timeout.late) {
-      m_notified = false;
-      return false;
-    }
-
-    if (p_timeout.state != m_timer_use) {
-      // Another wait used the timer, so how much time is left isn't known
-      p_timeout.state = driver_start_timeout(p_timeout.limit);
-    }
-
-    sleep_until([this]() { return m_notified or m_wakeup.m_expired; });
-
-    if (not m_notified) {
+    // Check before the time is worked out, which takes several microseconds. A
+    // notification that arrives after the deadline stays latched. Otherwise
+    // frequent ones could keep a loop that calls this going forever.
+    if (not m_notified and
+        not wait_until(p_deadline, [this]() { return m_notified; })) {
       return false;
     }
     m_notified = false;
-    p_timeout.late = m_wakeup.m_expired;
     return true;
   }
 
@@ -151,8 +150,10 @@ private:
     if (p_duration <= time_duration::zero()) {
       return;
     }
-    start_timer(p_duration);
-    sleep_until([this]() { return m_wakeup.m_expired; });
+    auto const start = now();
+    auto const longest = time_point::max() - start;
+    std::ignore =
+      wait_until(start + std::min(p_duration, longest), []() { return false; });
   }
 
   void driver_clear() noexcept override
@@ -160,26 +161,57 @@ private:
     m_notified = false;
   }
 
+  /// Sleep until `p_is_over` returns true or the deadline passes. Returns false
+  /// if the deadline passed first.
+  bool wait_until(time_point p_deadline, hal::callable<bool()> auto&& p_is_over)
+  {
+    if (p_deadline <= time_point{}) {
+      return false;
+    }
+
+    // A clock that extends a hardware counter misses time if it isn't read
+    // each time the counter rolls over. A 32-bit one does so every 9 seconds at
+    // 480 MHz, so read the clock at least this often.
+    constexpr time_duration longest_step = std::chrono::seconds(1);
+
+    auto const frequency = m_clock->frequency();
+    auto const end = hal::cycles_per(frequency, p_deadline.time_since_epoch());
+
+    // The deadline may have been made part-way through a tick, so it has only
+    // passed once the clock is beyond its tick.
+    for (auto time = m_clock->uptime(); time <= end; time = m_clock->uptime()) {
+      auto const left = hal::duration_from_cycles(frequency, (end - time) + 1);
+      start_timer(std::min(left, longest_step));
+      sleep_until([&]() { return p_is_over() or m_wakeup.m_expired; });
+
+      if (p_is_over()) {
+        return true;
+      }
+      // Once the timer has run for all the time that was left, the wait is
+      // over, even for a clock that stops while the CPU sleeps.
+      if (left <= longest_step) {
+        return false;
+      }
+    }
+    return false;
+  }
+
   void start_timer(time_duration p_delay)
   {
-    // A timeout that ended with a notification leaves the timer running, so
-    // stop it before clearing the flag that it sets.
+    // A wait that ended with a notification leaves the timer running, so stop
+    // it before clearing the flag that it sets.
     m_timer->cancel();
     m_wakeup.m_expired = false;
-    m_timer_use++;
-    m_timer->schedule(std::max(p_delay, time_duration::zero()),
-                      hal::timer_mode::one_shot);
+    m_timer->schedule(p_delay, hal::timer_mode::one_shot);
   }
 
   inline static wfi_waiter* s_installed = nullptr;
 
   hal::ref<hal::timed_interrupt> m_timer;
+  hal::ref<hal::steady_clock> m_clock;
   hal::waiter_provider m_previous_provider = nullptr;
   wfi_waiter* m_previous_installed = nullptr;
   wakeup m_wakeup{};
-  /// Goes up each time the timer starts, so a timeout can tell whether the
-  /// timer is still measuring it
-  u32 m_timer_use = 0;
   bool volatile m_notified = false;
   // Last, so the timer stops calling m_wakeup before it is destroyed.
   hal::subscription m_wakeup_subscription;

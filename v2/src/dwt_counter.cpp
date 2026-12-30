@@ -116,10 +116,8 @@ dwt_counter::dwt_counter(hertz p_cpu_frequency)
   // Enable trace core
   core->demcr = (core->demcr | core_trace_enable);
 
-  // Reset cycle count
-  dwt->cyccnt = 0;
-
-  // Start cycle count
+  // Start cycle count. Don't reset it: other dwt_counter objects share it, and
+  // would take a count that went down for one that rolled over.
   dwt->ctrl = (dwt->ctrl | enable_cycle_count);
 }
 

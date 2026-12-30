@@ -85,7 +85,7 @@ private:
  * using namespace hal::stm32f1;
  * quadrature_encoder<timer3::pa6, timer3::pa7> wheel(1'000);  // 1,000 lines
  * auto const counts = wheel.read();                         // i64, exact
- * auto const turns = hal::to_revolutions(counts, wheel.scale());
+ * auto const angle = hal::to_microdegrees(counts, wheel.scale());
  * ```
  *
  * Each of the 11 pairs also has an alias, such as `timer3_pa6_pa7_encoder`.

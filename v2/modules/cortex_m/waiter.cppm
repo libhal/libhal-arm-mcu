@@ -114,7 +114,7 @@ private:
  * hal::sleep_for(10ms);
  * @endcode
  */
-export class wfi_waiter final : public hal::blocking_waiter
+export class wfi_waiter final : public hal::waiter
 {
 public:
   /**
@@ -180,7 +180,7 @@ private:
     bool volatile m_expired = false;
   };
 
-  static hal::blocking_waiter& provider()
+  static hal::waiter& provider()
   {
     return *s_installed;
   }
@@ -190,7 +190,7 @@ private:
     m_notified = true;
   }
 
-  void driver_block() override
+  void driver_wait() override
   {
     sleep_until([this]() { return m_notified; });
     m_notified = false;
@@ -201,12 +201,13 @@ private:
     return time_point(m_tick.time_of(m_clock->uptime()));
   }
 
-  bool driver_block_until(time_point p_deadline) override
+  bool driver_wait_until(time_point p_deadline) override
   {
     // Check before reading the time. A notification that arrives after the
     // deadline stays latched. Otherwise frequent ones could keep a loop that
     // calls this going forever.
-    if (not m_notified and not wait_until(p_deadline, wake_on::notify)) {
+    if (not m_notified and
+        not sleep_until_deadline(p_deadline, wake_on::notify)) {
       return false;
     }
     m_notified = false;
@@ -220,8 +221,8 @@ private:
     }
     auto const start = now();
     auto const longest = time_point::max() - start;
-    std::ignore =
-      wait_until(start + std::min(p_duration, longest), wake_on::deadline);
+    std::ignore = sleep_until_deadline(start + std::min(p_duration, longest),
+                                       wake_on::deadline);
   }
 
   void driver_clear() noexcept override
@@ -240,7 +241,7 @@ private:
 
   /// Sleep until a deadline, or until notified if `p_wake_on` says so. Returns
   /// false if the deadline passed first.
-  bool wait_until(time_point p_deadline, wake_on p_wake_on)
+  bool sleep_until_deadline(time_point p_deadline, wake_on p_wake_on)
   {
     if (p_deadline <= time_point{}) {
       return false;

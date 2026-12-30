@@ -53,7 +53,7 @@ private:
         if (m_channel->failed()) {
           throw hal::io_error(this);
         }
-        operation.block();
+        operation.wait();
       }
     }
   }

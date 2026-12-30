@@ -124,7 +124,7 @@ int main()
   // A wait lasts one tick of the clock (1 us) longer than asked, because it can
   // start part-way through a tick.
 
-  "block_for() ends with a notification or when time runs out"_test = []() {
+  "wait_for() ends with a notification or when time runs out"_test = []() {
     // Setup
     fake_clock clock;
     fake_timer timer(clock);
@@ -132,10 +132,10 @@ int main()
 
     // Exercise
     waiter.notify();
-    bool const latched = waiter.block_for(10ms);
-    bool const timed_out = not waiter.block_for(20ms);
+    bool const latched = waiter.wait_for(10ms);
+    bool const timed_out = not waiter.wait_for(20ms);
     timer.on_schedule = [&waiter]() { waiter.notify(); };
-    bool const notified = waiter.block_for(30ms);
+    bool const notified = waiter.wait_for(30ms);
 
     // Verify
     expect(latched);
@@ -144,17 +144,17 @@ int main()
     expect(timer.delays == delays{ 20'001us, 30'001us });
   };
 
-  "block_for() only checks for a notification if time is zero"_test = []() {
+  "wait_for() only checks for a notification if time is zero"_test = []() {
     // Setup
     fake_clock clock;
     fake_timer timer(clock);
     hal::cortex_m::wfi_waiter waiter(timer, clock);
 
     // Exercise
-    bool const zero = waiter.block_for(0ms);
-    bool const negative = waiter.block_for(-1ms);
+    bool const zero = waiter.wait_for(0ms);
+    bool const negative = waiter.wait_for(-1ms);
     waiter.notify();
-    bool const notified = waiter.block_for(0ms);
+    bool const notified = waiter.wait_for(0ms);
 
     // Verify
     expect(not zero);
@@ -201,7 +201,7 @@ int main()
         timer.delays.clear();
         clock.ticks += 86'400ULL * 72'000'000U;
         auto const time = std::chrono::nanoseconds(1 + (i * 7));
-        bool const notified = waiter.block_for(time);
+        bool const notified = waiter.wait_for(time);
 
         // Verify
         // At least a tick (13.9 ns) longer than asked, but not much more
@@ -222,11 +222,11 @@ int main()
     // Exercise
     clock.advance(4ms);
     waiter.notify();
-    bool const first = waiter.block_until(deadline);
+    bool const first = waiter.wait_until(deadline);
     clock.advance(5ms);
     waiter.notify();
-    bool const second = waiter.block_until(deadline);
-    bool const third = waiter.block_until(deadline);
+    bool const second = waiter.wait_until(deadline);
+    bool const third = waiter.wait_until(deadline);
 
     // Verify
     expect(first);
@@ -245,8 +245,8 @@ int main()
 
     // Exercise
     waiter.notify();
-    bool const first = waiter.block_until(deadline);
-    bool const second = waiter.block_until(deadline);
+    bool const first = waiter.wait_until(deadline);
+    bool const second = waiter.wait_until(deadline);
 
     // Verify
     expect(first);
@@ -264,8 +264,8 @@ int main()
     clock.on_read = [&waiter]() { waiter.notify(); };
 
     // Exercise
-    bool const first = waiter.block_until(deadline);
-    bool const second = waiter.block_until(deadline);
+    bool const first = waiter.wait_until(deadline);
+    bool const second = waiter.wait_until(deadline);
 
     // Verify
     expect(not first);
@@ -281,8 +281,8 @@ int main()
 
     // Exercise
     waiter.sleep_for(3ms);
-    bool const other = waiter.block_for(2ms);
-    bool const notified = waiter.block_until(deadline);
+    bool const other = waiter.wait_for(2ms);
+    bool const notified = waiter.wait_until(deadline);
 
     // Verify
     expect(not other);
@@ -301,7 +301,7 @@ int main()
     waiter.notify();
     waiter.sleep_for(3ms);
     waiter.sleep_for(0ms);
-    bool const notified = waiter.block_for(1ms);
+    bool const notified = waiter.wait_for(1ms);
 
     // Verify
     expect(notified);
@@ -315,7 +315,7 @@ int main()
     hal::cortex_m::wfi_waiter waiter(timer, clock);
 
     // Exercise
-    bool const notified = waiter.block_for(2'500ms);
+    bool const notified = waiter.wait_for(2'500ms);
 
     // Verify
     expect(not notified);
@@ -331,7 +331,7 @@ int main()
     timer.on_schedule = [&waiter]() { waiter.notify(); };
 
     // Exercise
-    bool const notified = waiter.block_for(hal::time_duration::max());
+    bool const notified = waiter.wait_for(hal::time_duration::max());
 
     // Verify
     expect(notified);
@@ -346,7 +346,7 @@ int main()
     timer.clock_stops = true;
 
     // Exercise
-    bool const notified = waiter.block_for(10ms);
+    bool const notified = waiter.wait_for(10ms);
 
     // Verify
     expect(not notified);
@@ -360,7 +360,7 @@ int main()
     hal::cortex_m::wfi_waiter waiter(timer, clock);
     // Ends the first wait while its timer still runs
     timer.on_schedule = [&waiter]() { waiter.notify(); };
-    bool const first = waiter.block_for(10ms);
+    bool const first = waiter.wait_for(10ms);
     std::jthread other;
     timer.on_schedule = [&waiter, &other]() {
       other = std::jthread([&waiter]() {
@@ -370,7 +370,7 @@ int main()
     };
 
     // Exercise
-    bool const second = waiter.block_for(10ms);
+    bool const second = waiter.wait_for(10ms);
 
     // Verify
     expect(first);

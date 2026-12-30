@@ -32,6 +32,11 @@ namespace hal::cortex_m::inline v2 {
 class tick_period
 {
 public:
+  /**
+   * @brief Work out how long a tick takes.
+   *
+   * @param p_frequency - the clock's frequency
+   */
   explicit constexpr tick_period(hertz p_frequency)
   {
     // Long division, 32 bits of the fraction at a time
@@ -43,8 +48,12 @@ public:
     m_fraction = ((upper / frequency) << 32U) | (lower / frequency);
   }
 
-  /// The time that a number of ticks takes, less than 2 ns short of the exact
-  /// time
+  /**
+   * @brief Get the time that a number of ticks takes.
+   *
+   * @param p_ticks - the number of ticks
+   * @return time_duration - the exact time or up to 2 ns less
+   */
   [[nodiscard]] constexpr time_duration time_of(u64 p_ticks) const
   {
     // The high 64 bits of ticks * fraction, from 32-bit multiplies, which a
@@ -63,8 +72,11 @@ public:
       static_cast<time_duration::rep>((p_ticks * m_whole) + part));
   }
 
-  /// The least that `time_of()` has to go up by to be sure that a tick has
-  /// passed
+  /**
+   * @brief Get how far `time_of()` has to go up to be sure that a tick passed.
+   *
+   * @return time_duration - one tick, plus what rounding can hide
+   */
   [[nodiscard]] constexpr time_duration one_tick() const
   {
     // 1 ns rounds the tick up, and 2 ns are for what time_of() can be short

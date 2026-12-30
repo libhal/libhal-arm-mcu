@@ -137,8 +137,7 @@ private:
     // Check before the time is worked out, which takes several microseconds. A
     // notification that arrives after the deadline stays latched. Otherwise
     // frequent ones could keep a loop that calls this going forever.
-    if (not m_notified and
-        not wait_until(p_deadline, [this]() { return m_notified; })) {
+    if (not m_notified and not wait_until(p_deadline, wake_on::notify)) {
       return false;
     }
     m_notified = false;
@@ -153,7 +152,7 @@ private:
     auto const start = now();
     auto const longest = time_point::max() - start;
     std::ignore =
-      wait_until(start + std::min(p_duration, longest), []() { return false; });
+      wait_until(start + std::min(p_duration, longest), wake_on::deadline);
   }
 
   void driver_clear() noexcept override
@@ -161,9 +160,18 @@ private:
     m_notified = false;
   }
 
-  /// Sleep until `p_is_over` returns true or the deadline passes. Returns false
-  /// if the deadline passed first.
-  bool wait_until(time_point p_deadline, hal::callable<bool()> auto&& p_is_over)
+  /// What ends a wait before its deadline
+  enum class wake_on : u8
+  {
+    /// Nothing: only the deadline ends it
+    deadline,
+    /// A notification
+    notify,
+  };
+
+  /// Sleep until a deadline, or until notified if `p_wake_on` says so. Returns
+  /// false if the deadline passed first.
+  bool wait_until(time_point p_deadline, wake_on p_wake_on)
   {
     if (p_deadline <= time_point{}) {
       return false;
@@ -182,9 +190,13 @@ private:
     for (auto time = m_clock->uptime(); time <= end; time = m_clock->uptime()) {
       auto const left = hal::duration_from_cycles(frequency, (end - time) + 1);
       start_timer(std::min(left, longest_step));
-      sleep_until([&]() { return p_is_over() or m_wakeup.m_expired; });
+      auto const notified = [this, p_wake_on]() {
+        return p_wake_on == wake_on::notify and m_notified;
+      };
+      sleep_until(
+        [this, notified]() { return notified() or m_wakeup.m_expired; });
 
-      if (p_is_over()) {
+      if (notified()) {
         return true;
       }
       // Once the timer has run for all the time that was left, the wait is

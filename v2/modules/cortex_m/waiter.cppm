@@ -23,6 +23,62 @@ import :system_control;
 
 namespace hal::cortex_m::inline v2 {
 /**
+ * @brief How long one tick of a clock takes, for turning ticks into a time.
+ *
+ * Dividing by the frequency takes over 1,000 cycles on a Cortex-M3, which has
+ * no 64-bit divide. This divides once, when it's constructed, and then only
+ * multiplies.
+ */
+class tick_period
+{
+public:
+  explicit constexpr tick_period(hertz p_frequency)
+  {
+    // Long division, 32 bits of the fraction at a time
+    constexpr u64 nanoseconds_per_second = time_duration::period::den;
+    u64 const frequency = p_frequency.numerical_value_in(hertz::unit);
+    u64 const upper = (nanoseconds_per_second % frequency) << 32U;
+    u64 const lower = (upper % frequency) << 32U;
+    m_whole = static_cast<u32>(nanoseconds_per_second / frequency);
+    m_fraction = ((upper / frequency) << 32U) | (lower / frequency);
+  }
+
+  /// The time that a number of ticks takes, less than 2 ns short of the exact
+  /// time
+  [[nodiscard]] constexpr time_duration time_of(u64 p_ticks) const
+  {
+    // The high 64 bits of ticks * fraction, from 32-bit multiplies, which a
+    // Cortex-M3 does in one instruction each
+    constexpr u64 low_mask = 0xFFFF'FFFF;
+    u64 const ticks_low = p_ticks & low_mask;
+    u64 const ticks_high = p_ticks >> 32U;
+    u64 const fraction_low = m_fraction & low_mask;
+    u64 const fraction_high = m_fraction >> 32U;
+    u64 const high_low =
+      (ticks_high * fraction_low) + ((ticks_low * fraction_low) >> 32U);
+    u64 const low_high = (ticks_low * fraction_high) + (high_low & low_mask);
+    u64 const part =
+      (ticks_high * fraction_high) + (high_low >> 32U) + (low_high >> 32U);
+    return time_duration(
+      static_cast<time_duration::rep>((p_ticks * m_whole) + part));
+  }
+
+  /// The least that `time_of()` has to go up by to be sure that a tick has
+  /// passed
+  [[nodiscard]] constexpr time_duration one_tick() const
+  {
+    // 1 ns rounds the tick up, and 2 ns are for what time_of() can be short
+    constexpr u32 rounding = 3;
+    return time_duration(m_whole + (m_fraction == 0 ? 0 : rounding));
+  }
+
+private:
+  /// The part of a nanosecond, in units of 2^-64 ns
+  u64 m_fraction;
+  u32 m_whole;
+};
+
+/**
  * @brief Bare-metal waiter that sleeps the CPU with WFI while blocked.
  *
  * This is the waiter provider for single-context ARM Cortex-M applications:
@@ -61,7 +117,8 @@ public:
    * @param p_timer - timer used to end timeouts and `sleep_for()` durations.
    * The waiter registers its own callback with it, so it must not already have
    * one, and it must outlive the waiter.
-   * @param p_clock - tells the time for deadlines. Don't use the same object
+   * @param p_clock - tells the time for deadlines. Its frequency is read here,
+   * so set up the CPU's clocks before this. Don't use the same object
    * in an interrupt: a clock such as `hal::cortex_m::dwt_counter` can jump
    * ahead if an interrupt reads it while the waiter does. Give the interrupt a
    * clock object of its own instead.
@@ -73,6 +130,7 @@ public:
                       [[clang::lifetimebound]])
     : m_timer(p_timer)
     , m_clock(p_clock)
+    , m_tick(p_clock->frequency())
     , m_wakeup_subscription(p_timer->on_expire(m_wakeup))
   {
     // Set s_installed first, so the provider never returns a null waiter.
@@ -128,15 +186,14 @@ private:
 
   time_point driver_now() override
   {
-    return time_point(
-      hal::duration_from_cycles(m_clock->frequency(), m_clock->uptime()));
+    return time_point(m_tick.time_of(m_clock->uptime()));
   }
 
   bool driver_block_until(time_point p_deadline) override
   {
-    // Check before the time is worked out, which takes several microseconds. A
-    // notification that arrives after the deadline stays latched. Otherwise
-    // frequent ones could keep a loop that calls this going forever.
+    // Check before reading the time. A notification that arrives after the
+    // deadline stays latched. Otherwise frequent ones could keep a loop that
+    // calls this going forever.
     if (not m_notified and not wait_until(p_deadline, wake_on::notify)) {
       return false;
     }
@@ -182,14 +239,16 @@ private:
     // 480 MHz, so read the clock at least this often.
     constexpr time_duration longest_step = std::chrono::seconds(1);
 
-    auto const frequency = m_clock->frequency();
-    auto const end = hal::cycles_per(frequency, p_deadline.time_since_epoch());
-
-    // The deadline may have been made part-way through a tick, so it has only
-    // passed once the clock is beyond its tick.
-    for (auto time = m_clock->uptime(); time <= end; time = m_clock->uptime()) {
-      auto const left = hal::duration_from_cycles(frequency, (end - time) + 1);
-      start_timer(std::min(left, longest_step));
+    while (true) {
+      auto const left = p_deadline - now();
+      bool const last_step = left < longest_step;
+      // The deadline may have been made part-way through a tick, so it has only
+      // passed once the clock is a tick beyond it.
+      auto const delay = last_step ? left + m_tick.one_tick() : longest_step;
+      if (delay <= time_duration::zero()) {
+        return false;
+      }
+      start_timer(delay);
       auto const notified = [this, p_wake_on]() {
         return p_wake_on == wake_on::notify and m_notified;
       };
@@ -201,11 +260,10 @@ private:
       }
       // Once the timer has run for all the time that was left, the wait is
       // over, even for a clock that stops while the CPU sleeps.
-      if (left <= longest_step) {
+      if (last_step) {
         return false;
       }
     }
-    return false;
   }
 
   void start_timer(time_duration p_delay)
@@ -221,6 +279,7 @@ private:
 
   hal::ref<hal::timed_interrupt> m_timer;
   hal::ref<hal::steady_clock> m_clock;
+  tick_period m_tick;
   hal::waiter_provider m_previous_provider = nullptr;
   wfi_waiter* m_previous_installed = nullptr;
   wakeup m_wakeup{};

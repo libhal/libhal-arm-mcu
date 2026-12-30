@@ -15,16 +15,19 @@
 import std;
 
 import hal;
+import hal.util;
 import hal.arm_mcu;
 
 #include <boost/ut.hpp>
 
 namespace {
-/// A 1 MHz clock that only moves when a test or the fake timer moves it
+/// A clock, 1 MHz unless set, that only moves when a test or the fake timer
+/// moves it
 class fake_clock final : public hal::steady_clock
 {
 public:
   hal::u64 ticks = 0;
+  hal::u32 frequency_hz = 1'000'000;
   /// Runs each time the clock is read, if set
   std::function<void()> on_read;
 
@@ -37,7 +40,7 @@ public:
 private:
   hal::hertz driver_frequency() override
   {
-    return 1'000'000 * hal::hertz::unit;
+    return frequency_hz * hal::hertz::unit;
   }
 
   hal::u64 driver_uptime() override
@@ -159,6 +162,55 @@ int main()
     expect(notified);
     expect(timer.delays.empty());
   };
+
+  "now() stays accurate at any frequency and uptime"_test = []() {
+    for (hal::u32 const frequency :
+         { 1U, 3U, 32'768U, 72'000'000U, 480'000'000U, 4'294'967'295U }) {
+      // Setup
+      fake_clock clock;
+      clock.frequency_hz = frequency;
+      fake_timer timer(clock);
+      hal::cortex_m::wfi_waiter waiter(timer, clock);
+
+      for (hal::u64 const seconds : { 0U, 1U, 59U, 86'400U, 1'000'000'000U }) {
+        for (hal::u32 const rest : { 0U, frequency / 3U, frequency - 1U }) {
+          // Exercise
+          clock.ticks = (seconds * frequency) + rest;
+          auto const time = waiter.now().time_since_epoch();
+
+          // Verify
+          // This rounds up, and now() may be up to 2 ns short of the exact time
+          auto const expected = hal::duration_from_cycles(
+            frequency * hal::hertz::unit, clock.ticks);
+          expect(time <= expected and time >= expected - 3ns);
+        }
+      }
+    }
+  };
+
+  "a wait is never short with a clock whose tick isn't a whole number"_test =
+    []() {
+      // Setup
+      fake_clock clock;
+      clock.frequency_hz = 72'000'000;
+      fake_timer timer(clock);
+      hal::cortex_m::wfi_waiter waiter(timer, clock);
+
+      for (hal::u32 i = 0; i < 1'000; i++) {
+        // Exercise
+        timer.delays.clear();
+        clock.ticks += 86'400ULL * 72'000'000U;
+        auto const time = std::chrono::nanoseconds(1 + (i * 7));
+        bool const notified = waiter.block_for(time);
+
+        // Verify
+        // At least a tick (13.9 ns) longer than asked, but not much more
+        expect(not notified);
+        expect(timer.delays.size() == 1U);
+        expect(timer.delays.front() >= time + 14ns);
+        expect(timer.delays.front() <= time + 16ns);
+      }
+    };
 
   "notifications don't move a deadline"_test = []() {
     // Setup

@@ -546,7 +546,7 @@ bool usb::transmit(u8 p_endpoint, time_duration p_time_limit)
   // packet
   set_status<reg::transmit_status>(p_endpoint, endpoint_status::valid);
   while (has_status<reg::transmit_status>(p_endpoint, endpoint_status::valid)) {
-    if (not operation.block_for(p_time_limit) and
+    if (not operation.wait_for(p_time_limit) and
         has_status<reg::transmit_status>(p_endpoint, endpoint_status::valid)) {
       set_status<reg::transmit_status>(p_endpoint, endpoint_status::nak);
       descriptor(p_endpoint).transmit_count = 0;

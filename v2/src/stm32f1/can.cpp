@@ -748,7 +748,7 @@ void can::transceiver::driver_send(hal::can_message const& p_message)
       return;
     }
     bit_modify(can1_reg->ier).set<interrupt_enable::transmit_mailbox_empty>();
-    if (not operation.block_for(time_limit) and
+    if (not operation.wait_for(time_limit) and
         (bit_extract<transmit_status::mailbox_empty>(can1_reg->tsr) == 0) and
         not is_bus_off()) {
       throw hal::timed_out(this);

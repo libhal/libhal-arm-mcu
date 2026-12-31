@@ -439,9 +439,13 @@ void initialize_platform()
 
   // The frequency of the processor after a reset
   static hal::cortex_m::systick_timer timer(12 * MHz);
-  static hal::cortex_m::wfi_waiter waiter(timer);
+  static hal::cortex_m::dwt_counter clock(12 * MHz);
+  static hal::cortex_m::wfi_waiter waiter(timer, clock);
 }
 ```
+
+A Cortex-M0 has no `dwt_counter`, so give the waiter another
+`hal::steady_clock`, such as one that uses a hardware timer.
 
 The clocks don't have to be configured, because the chip starts with an internal
 clock. Its frequency is in the reference manual.

@@ -143,7 +143,7 @@ struct fake_dma
 
 /// A waiter whose timed waits return at once, as if they timed out, and that
 /// records the longest timeout it was given
-class fake_waiter final : public hal::blocking_waiter
+class fake_waiter final : public hal::waiter
 {
 public:
   hal::time_duration longest_timeout{};
@@ -153,13 +153,19 @@ private:
   {
   }
 
-  void driver_block() override
+  void driver_wait() override
   {
   }
 
-  bool driver_block_for(hal::time_duration p_timeout) override
+  time_point driver_now() override
   {
-    longest_timeout = std::max(longest_timeout, p_timeout);
+    return time_point{};
+  }
+
+  bool driver_wait_until(time_point p_deadline) override
+  {
+    // Time stands still, so a deadline is as far away as its timeout
+    longest_timeout = std::max(longest_timeout, p_deadline.time_since_epoch());
     return false;
   }
 
@@ -172,7 +178,7 @@ private:
   }
 };
 
-hal::blocking_waiter& fake_waiter_provider()
+hal::waiter& fake_waiter_provider()
 {
   static fake_waiter waiter;
   return waiter;

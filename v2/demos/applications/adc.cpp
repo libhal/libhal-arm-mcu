@@ -33,9 +33,10 @@ void application()
     using namespace std::chrono_literals;
 
     auto const sample = adc->read();
-    auto const percent = static_cast<std::uint32_t>(sample) * 100U / 0xFFFFU;
+    auto const percent = hal::rescale(sample, { 0, 100 });
 
-    std::printf("sample: 0x%04" PRIX16 " (%" PRIu32 "%%)\n", sample, percent);
+    std::printf(
+      "sample: 0x%04" PRIX16 " (%" PRIu16 "%%)\n", sample.value(), percent);
 
     hal::sleep_for(100ms);
   }

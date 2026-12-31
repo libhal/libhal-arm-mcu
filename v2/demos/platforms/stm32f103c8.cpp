@@ -53,7 +53,7 @@ private:
         if (m_channel->failed()) {
           throw hal::io_error(this);
         }
-        operation.block();
+        operation.wait();
       }
     }
   }
@@ -337,10 +337,13 @@ void initialize_platform()
 
   // Blocking calls such as hal::sleep_for() sleep the CPU with WFI, woken by
   // SysTick. Constructed after the clocks are configured, since SysTick counts
-  // CPU cycles. The waiter installs itself when constructed.
+  // CPU cycles. The waiter installs itself when constructed. It has a clock of
+  // its own, because an interrupt must not read the same one.
   static hal::cortex_m::systick_timer timer(
     hal::stm32f1::frequency(hal::stm32f1::peripheral::cpu));
-  static hal::cortex_m::wfi_waiter waiter(timer);
+  static hal::cortex_m::dwt_counter wait_clock(
+    hal::stm32f1::frequency(hal::stm32f1::peripheral::cpu));
+  static hal::cortex_m::wfi_waiter waiter(timer, wait_clock);
 
   // std::printf(), std::getchar() and the rest of stdio use the console. It's
   // constructed after the clocks, since its baud rate depends on them.

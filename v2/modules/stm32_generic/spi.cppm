@@ -492,7 +492,7 @@ public:
         }
         // The receive channel's interrupt normally ends the wait. Checking
         // again after a while keeps the transfer going even if it doesn't.
-        std::ignore = operation->block_for(recheck_period);
+        std::ignore = operation->wait_for(recheck_period);
       }
     };
 

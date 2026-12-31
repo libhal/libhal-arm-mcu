@@ -192,7 +192,7 @@ private:
 
   void driver_wait() override
   {
-    sleep_until([this]() { return m_notified; });
+    wfi_until([this]() { return m_notified; });
     m_notified = false;
   }
 
@@ -265,7 +265,7 @@ private:
       auto const notified = [this, p_wake_on]() {
         return p_wake_on == wake_on::notify and m_notified;
       };
-      sleep_until(
+      wfi_until(
         [this, notified]() { return notified() or m_wakeup.m_expired; });
 
       if (notified()) {

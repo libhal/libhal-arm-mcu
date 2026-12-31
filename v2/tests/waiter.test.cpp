@@ -182,7 +182,7 @@ int main()
           // This rounds up, and now() may be up to 2 ns short of the exact time
           auto const expected = hal::duration_from_cycles(
             frequency * hal::hertz::unit, clock.ticks);
-          expect(time <= expected and time >= expected - 3ns);
+          expect(expected - 3ns <= time and time <= expected);
         }
       }
     }

@@ -4,6 +4,7 @@
     "words": [
         "datasheet",
         "lsucnt",
+        "microdegrees",
         "pcsr",
         "dhcsr",
         "dcrsr",
@@ -153,6 +154,13 @@
         "usartdiv",
         "vectkey",
         "wkup",
-        "wrpr"
+        "wrpr",
+        "baremetal",
+        "conanfile",
+        "constexpr",
+        "libc",
+        "MSPM",
+        "nullptr",
+        "picolibcpp"
     ]
 }

@@ -433,7 +433,7 @@ void adc::stream::driver_read_blocks(block_supplier& p_supplier)
 
   for (u32 passed_back = 0; true; passed_back++) {
     while ((m_full_blocks == passed_back) and (m_state == state::running)) {
-      operation.block();
+      operation.wait();
     }
     if (m_state == state::lost_sample) {
       throw hal::io_error(this);

@@ -940,7 +940,7 @@ private:
       // Sleep until the deadline. Waking sooner only loops again.
       auto const sleep =
         hal::duration_from_cycles(m_clock->frequency(), m_deadline - now);
-      static_cast<void>(p_operation.block_for(sleep));
+      static_cast<void>(p_operation.wait_for(sleep));
     }
   }
 

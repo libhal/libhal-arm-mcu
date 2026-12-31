@@ -245,7 +245,7 @@ u32 read_primask()
  *
  * @param p_done - condition to wait for
  */
-void sleep_until(auto p_done)
+void wfi_until(auto p_done)
 {
   bool const in_interrupt =
     hal::bit_extract<exception_number>(read_ipsr()) != 0;

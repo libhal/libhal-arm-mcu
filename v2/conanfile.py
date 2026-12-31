@@ -33,7 +33,7 @@ class libhal_arm_mcu_conan(ConanFile):
     description = ()
     topics = ()
     settings = "compiler", "build_type", "os", "arch"
-    exports_sources = "modules/*", "src/*", "tests/*", "CMakeLists.txt", "LICENSE", "linker_scripts/*"
+    exports_sources = "modules/*", "src/*", "tests/*", "CMakeLists.txt", "linker_scripts/*"
     package_type = "static-library"
     shared = False
 
@@ -99,6 +99,12 @@ class libhal_arm_mcu_conan(ConanFile):
         if Version(version) < min_version:
             raise ConanInvalidConfiguration(error_msg)
 
+    def export_sources(self):
+        # These files are in the root of the repository.
+        root = Path(self.recipe_folder).parent
+        copy(self, "LICENSE", src=root, dst=self.export_sources_folder)
+        copy(self, "NOTICE", src=root, dst=self.export_sources_folder)
+
     def set_version(self):
         # Use latest if not specified via command line
         if not self.version:
@@ -119,8 +125,8 @@ class libhal_arm_mcu_conan(ConanFile):
     def requirements(self):
         # TODO(#228): drop include_prerelease once libhal 5.0.0 and libhal-util
         # 6.0.0 are released.
-        # libhal 5.0.0-alpha.47 changed the layout of its exceptions.
-        self.requires("libhal/[>=5.0.0-alpha.47 <6, include_prerelease]")
+        # libhal 5.0.0-alpha.50 changed the interface of its waiters.
+        self.requires("libhal/[>=5.0.0-alpha.50 <6, include_prerelease]")
         self.requires("libhal-util/[>=6.0.0-alpha.33 <7, include_prerelease]")
         self.requires("scatter_span/[>=0.3.0 <1]")
 
@@ -160,6 +166,9 @@ class libhal_arm_mcu_conan(ConanFile):
         cmake.install()
 
         copy(self, "LICENSE",
+             dst=Path(self.package_folder) / "licenses",
+             src=self.source_folder)
+        copy(self, "NOTICE",
              dst=Path(self.package_folder) / "licenses",
              src=self.source_folder)
 

@@ -179,18 +179,23 @@ struct fake_dma
 };
 
 /// A waiter for transfers that never have to wait
-class idle_waiter final : public hal::blocking_waiter
+class idle_waiter final : public hal::waiter
 {
 private:
   void driver_notify() noexcept override
   {
   }
 
-  void driver_block() override
+  void driver_wait() override
   {
   }
 
-  bool driver_block_for(hal::time_duration) override
+  time_point driver_now() override
+  {
+    return time_point{};
+  }
+
+  bool driver_wait_until(time_point) override
   {
     return false;
   }
@@ -204,7 +209,7 @@ private:
   }
 };
 
-hal::blocking_waiter& provide_waiter()
+hal::waiter& provide_waiter()
 {
   static idle_waiter waiter;
   return waiter;

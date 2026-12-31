@@ -420,7 +420,10 @@ conan build . -pr stm32f103c8 -pr arm-gcc-12.3
 
 ## :busts_in_silhouette: Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for details.
+See [`CONTRIBUTING.md`](https://github.com/libhal/.github/blob/main/CONTRIBUTING.md) for details.
+
+[Adding a Cortex-M chip](v2/ADDING_A_CHIP.md) explains how to add support for a
+new microcontroller to the libhal 5 version of this library.
 
 ## License
 

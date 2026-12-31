@@ -329,9 +329,9 @@ adc::channel::~channel()
   release_pin(selected);
 }
 
-u16 adc::channel::driver_read()
+upercent16 adc::channel::driver_read()
 {
-  return m_manager->read(m_pin);
+  return upercent16(m_manager->read(m_pin));
 }
 
 adc::stream::stream(hal::ref<adc> p_manager, adc_pins p_pin, hal::hertz p_rate)
@@ -433,7 +433,7 @@ void adc::stream::driver_read_blocks(block_supplier& p_supplier)
 
   for (u32 passed_back = 0; true; passed_back++) {
     while ((m_full_blocks == passed_back) and (m_state == state::running)) {
-      operation.block();
+      operation.wait();
     }
     if (m_state == state::lost_sample) {
       throw hal::io_error(this);

@@ -17,12 +17,17 @@ yet are left out of the build: their lines in `CMakeLists.txt`,
 | STM32F1: constants, power, clock, pin, gpio, edge_triggered_interrupt (EXTI), dma, usart (with receive interrupts), independent_watchdog, adc, spi, i2c, can, timer, timer_clock_16bit, chained_32bit_timer_clock, pwm, quadrature_encoder, usb | |
 | Demos: adc, blank, blinker, can, dma, edge_interrupt, gpio, i2c, pwm, quadrature_encoder, serial_interrupt, spi, stream_adc, timer, timer_clock, uart, usb | |
 
+## Adding support for a chip
+
+[Adding a Cortex-M chip](ADDING_A_CHIP.md) explains each step, from the linker
+script to the drivers.
+
 ## Changes from v4
 
 ### Foundational
 
 - **Modules First**: Migrate from headers to C++20 modules for all code and libraries
-- **Waiter Seam**: All libhal interfaces are synchronous. Peripheral drivers that wait on interrupts or DMA block through a `hal::notifier`, which wakes the calling context's `hal::blocking_waiter`. Platforms install a default waiter provider (e.g. WFI on Cortex-M, std-based on hosts) and runtimes such as an RTOS or fibers replace it, so blocking calls idle the CPU or yield to other contexts without the interfaces changing. Composite drivers only call `hal::sleep_for` and the blocking APIs of the interfaces they hold.
+- **Waiter Seam**: All libhal interfaces are synchronous. Peripheral drivers that wait on interrupts or DMA block through a `hal::notifier`, which wakes the calling context's `hal::waiter`. Platforms install a default waiter provider (e.g. WFI on Cortex-M, std-based on hosts) and runtimes such as an RTOS or fibers replace it, so blocking calls idle the CPU or yield to other contexts without the interfaces changing. Composite drivers only call `hal::sleep_for` and the blocking APIs of the interfaces they hold.
 - **Callbacks for Events**: Interfaces expose non-blocking access to state and data plus a callback for "state changed" (e.g. `hal::edge_triggered_interrupt`, `hal::serial_interrupt`, `hal::can_interrupt`). Blocking waits and polling loops are built on top of those callbacks outside of the interfaces.
 - **No Timeout Parameters**: Transfer operations are bounded by the hardware; their fault timeouts are a property of each implementation, set at construction, rather than a parameter of the interface.
 - **Labelled ABI**: Namespace becomes `hal::inline v5` to label ABIs and support future backwards compatibility

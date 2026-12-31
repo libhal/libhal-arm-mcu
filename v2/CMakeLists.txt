@@ -178,4 +178,5 @@ libhal_add_tests(arm-mcu
         stm32_generic/timer
         stm32_generic/trigger_timer
         uart
+        waiter
 )

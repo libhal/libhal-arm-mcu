@@ -35,8 +35,8 @@ export enum class can_fifo : hal::u8
 /// Settings applied when a `hal::stm32f1::can` is constructed
 export struct can_settings
 {
-  /// The RX/TX pin pair to use
-  can_pins pins = can_pins::pa11_pa12;
+  /// The TX and RX pins to use
+  can_pins pins = can_pins::pa12_pa11;
   /// The bus's bit rate
   hal::hertz baud_rate = 100'000 * mp_units::si::hertz;
   /// Loop sent messages back into the receiver as well as onto the bus

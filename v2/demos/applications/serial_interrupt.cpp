@@ -29,7 +29,7 @@ public:
   {
     hal::notifier::scope waiting(m_notifier, hal::notifier::no_disarm{});
     while (not p_done()) {
-      waiting.block();
+      waiting.wait();
     }
   }
 

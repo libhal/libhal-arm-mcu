@@ -213,7 +213,7 @@ void wait_for_input()
   while (is_empty()) {
     // The interrupt wakes this. The time limit is only for an interrupt that
     // belongs to another port, which never would.
-    std::ignore = waiting.block_for(100ms);
+    std::ignore = waiting.wait_for(100ms);
   }
 }
 

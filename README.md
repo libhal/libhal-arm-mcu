@@ -278,7 +278,8 @@ If the `.data` or `.bss` sections must initialized manually, there are functions
 provided:
 
 ```C++
-#include <libhal-armcortex/startup.hpp>
+#include <libhal-arm-mcu/startup.hpp>
+#include <libhal-arm-mcu/system_control.hpp>
 
 hal::cortex_m::initialize_data_section();
 hal::cortex_m::initialize_bss_section();
@@ -287,43 +288,36 @@ hal::cortex_m::initialize_floating_point_unit();
 
 ### 🏎️ Setting Clock Speed
 
-To setting the CPU clock speed to the maximum of 120MHz, include the line below,
-with the rest of the includes:
+The `1.*` releases have a function for each microcontroller that sets its
+clocks to the highest speed.
+
+On the LPC40 it sets the CPU to 120 MHz, using an external crystal. Replace
+`12.0_MHz` with the frequency of the crystal connected to the microcontroller:
 
 ```C++
 #include <libhal-arm-mcu/lpc40/clock.hpp>
-#include <libhal-arm-mcu/stm32f1/clock.hpp>
-#include <libhal-arm-mcu/stm32f4/clock.hpp>
-// etc..
-#include <libhal-arm-mcu/rp2040/clock.hpp>
-```
 
-Next run the following command but replace `12.0_MHz` with the crystal
-oscillator frequency connected to the microcontroller. This command REQUIRES
-that there be a crystal oscillator attached to the microcontroller. Calling
-this without the oscillator will cause the device to freeze as it will attempt
-to use a clock that does not exist.
-
-```C++
 hal::lpc40::maximum(12.0_MHz);
-hal::stm32f1::maximum(8.0_MHz);
-hal::stm32f4::maximum(10.0_MHz);
-// etc...
-hal::rp2040::maximum(16.0_MHz);
 ```
 
-To set the clock rate to the max speed using the internal oscillator:
+This command REQUIRES that there be a crystal oscillator attached to the
+microcontroller. Calling this without the oscillator will cause the device to
+freeze as it will attempt to use a clock that does not exist.
+
+On the STM32F1 and STM32F411 it uses the internal oscillator, and sets the CPU
+to 64 MHz and 100 MHz:
 
 ```C++
-hal::lpc40::maximum_speed_using_internal_oscillator();
+#include <libhal-arm-mcu/stm32f1/clock.hpp>
+
 hal::stm32f1::maximum_speed_using_internal_oscillator();
-hal::stm32f4::maximum_speed_using_internal_oscillator();
-// etc...
-hal::rp2040::maximum_speed_using_internal_oscillator();
 ```
 
-These APIs may not always exist for all systems, so be sure to check if the API
-exists.
+```C++
+#include <libhal-arm-mcu/stm32f411/clock.hpp>
+
+hal::stm32f411::maximum_speed_using_internal_oscillator();
+```
 
 #### 🕰️ Detailed Clock Tree Control
 

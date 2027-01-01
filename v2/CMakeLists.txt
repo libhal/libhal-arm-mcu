@@ -168,15 +168,15 @@ libhal_install_library(arm-mcu NAMESPACE libhal PACKAGE_NAME libhal-arm-mcu)
 libhal_add_tests(arm-mcu
     TEST_NAMES
         gpio
-        i2c
         interrupt
-        pin
-        power
+        stm32_generic/i2c
         stm32_generic/pwm
         stm32_generic/quadrature_encoder
-        spi
+        stm32_generic/spi
         stm32_generic/timer
         stm32_generic/trigger_timer
-        uart
+        stm32_generic/uart
+        stm32f1/pin
+        stm32f1/power
         waiter
 )

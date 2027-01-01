@@ -21,15 +21,21 @@ import hal.util;
 import hal.arm_mcu.stm32_generic;
 
 import :constants;
+import :dma;
 
 namespace hal::stm32f1::inline v2 {
 
 /**
- * @brief STM32F1 SPI bus
+ * @brief STM32F1 SPI bus that polls every byte
  *
  * Owns one of the STM32F1's SPI hardware blocks and its clock, CIPO and COPI
  * pins, and keeps it powered for as long as it lives. Only `spi1`, `spi2`,
  * and `spi3` are supported.
+ *
+ * A transfer spins on the peripheral's status flags until it finishes, so it
+ * needs no interrupts, no DMA channels and no waiter, but keeps the CPU busy
+ * for the whole transfer. For long transfers, such as a display buffer,
+ * consider `hal::stm32f1::dma_spi`.
  *
  * It has no chip select. To share the bus between devices, give it to a
  * `hal::spi_bus_manager` and construct a `hal::spi_bus_channel` per device.
@@ -39,25 +45,15 @@ namespace hal::stm32f1::inline v2 {
  * ```cpp
  * static hal::no_op_lock single_context;
  * static hal::spi_bus_manager spi1(
- *   [] { return hal::stm32f1::spi(hal::stm32f1::peripheral::spi1); },
+ *   [] { return hal::stm32f1::polled_spi(hal::stm32f1::peripheral::spi1); },
  *   single_context);
  * static hal::stm32f1::output_pin flash_select({ .port = 'A', .pin = 4 });
  * static hal::spi_bus_channel flash(spi1, flash_select);
  * ```
  *
  * The peripheral's hardware chip select (NSS) is left unused.
- *
- * Transfers move their bytes by DMA when they can claim both of the
- * peripheral's DMA channels: DMA1 channels 3 (transmit) and 2 (receive) for
- * `spi1`, 5 and 4 for `spi2`, DMA2 channels 2 and 1 for `spi3`. The calling
- * context then sleeps on its waiter while the bytes move, so a waiter
- * provider must be installed (see `hal::current_waiter()`) and transfers
- * can't run inside an interrupt. The channels are claimed for each transfer
- * and released after it, so other drivers on those channels take turns with
- * this one. If another driver holds a channel, such as a USART receiving on
- * it, the transfer polls the peripheral instead, keeping the CPU busy.
  */
-export class spi final : public hal::raw_spi_bus
+export class polled_spi final : public hal::raw_spi_bus
 {
 public:
   /**
@@ -70,22 +66,22 @@ public:
    * The peripheral is powered off and released, and its pins are reset and
    * released, when the bus is destroyed.
    *
-   * @param p_id - which SPI peripheral to manage. Must be `spi1`, `spi2`, or
+   * @param p_id - which SPI peripheral to use. Must be `spi1`, `spi2`, or
    * `spi3`.
    * @throws hal::operation_not_supported - if `p_id` is not `spi1`, `spi2`,
    * or `spi3`.
    * @throws hal::device_or_resource_busy - if another driver has claimed the
    * peripheral or one of its pins.
    */
-  explicit spi(peripheral p_id);
+  explicit polled_spi(peripheral p_id);
 
-  spi(spi const&) = delete;
-  spi& operator=(spi const&) = delete;
-  spi(spi&&) = delete;
-  spi& operator=(spi&&) = delete;
+  polled_spi(polled_spi const&) = delete;
+  polled_spi& operator=(polled_spi const&) = delete;
+  polled_spi(polled_spi&&) = delete;
+  polled_spi& operator=(polled_spi&&) = delete;
 
   /// Power off the peripheral and release its pins
-  ~spi();
+  ~polled_spi();
 
 private:
   void driver_configure(hal::spi_settings const& p_settings) override;
@@ -94,6 +90,76 @@ private:
                        mem::scatter_span<hal::byte> p_data_in,
                        hal::byte p_filler) override;
 
+  peripheral m_id;
+  hal::stm32_generic::spi m_driver;
+};
+
+/**
+ * @brief STM32F1 SPI bus that moves its bytes by DMA
+ *
+ * Like `hal::stm32f1::polled_spi`, but the bytes of a transfer move by DMA
+ * while the calling context sleeps on its waiter, so a waiter provider must be
+ * installed (see `hal::current_waiter()`) and transfers can't run inside an
+ * interrupt.
+ *
+ * It claims both of the peripheral's DMA channels for as long as it lives, so
+ * another driver can't have them, and construction throws if one already
+ * does. Use `hal::stm32f1::polled_spi` in that case.
+ *
+ * | Peripheral | Transmit, receive | Taken by |
+ * | --- | --- | --- |
+ * | `spi1` | DMA1 channels 3, 2 | `usart3` |
+ * | `spi2` | DMA1 channels 5, 4 | `usart1`, `dma_i2c` on `i2c2` |
+ * | `spi3` | DMA2 channels 2, 1 | |
+ *
+ * `hal::stm32f1::dma_channel::try_claim_any()` takes the first free channel, so
+ * call it after constructing this.
+ *
+ * ```cpp
+ * static hal::no_op_lock single_context;
+ * static hal::spi_bus_manager spi1(
+ *   [] { return hal::stm32f1::dma_spi(hal::stm32f1::peripheral::spi1); },
+ *   single_context);
+ * ```
+ */
+export class dma_spi final : public hal::raw_spi_bus
+{
+public:
+  /**
+   * @brief Claim an SPI peripheral, its pins and its DMA channels, power it
+   * on, and reset it
+   *
+   * See `polled_spi::polled_spi()` for the pins.
+   *
+   * @param p_id - which SPI peripheral to use. Must be `spi1`, `spi2`, or
+   * `spi3`.
+   * @throws hal::operation_not_supported - if `p_id` is not `spi1`, `spi2`,
+   * or `spi3`.
+   * @throws hal::device_or_resource_busy - if another driver has claimed the
+   * peripheral, one of its pins, or one of its DMA channels.
+   */
+  explicit dma_spi(peripheral p_id);
+
+  dma_spi(dma_spi const&) = delete;
+  dma_spi& operator=(dma_spi const&) = delete;
+  dma_spi(dma_spi&&) = delete;
+  dma_spi& operator=(dma_spi&&) = delete;
+
+  /// Power off the peripheral, and release its pins and DMA channels
+  ~dma_spi();
+
+private:
+  void driver_configure(hal::spi_settings const& p_settings) override;
+  hal::hertz driver_clock_rate(hal::spi_settings const& p_settings) override;
+  /// @throws hal::io_error - if a DMA transfer fails
+  void driver_transfer(mem::scatter_span<hal::byte const> p_data_out,
+                       mem::scatter_span<hal::byte> p_data_in,
+                       hal::byte p_filler) override;
+
+  // Claimed first, so construction fails before touching the peripheral if
+  // another driver holds them.
+  dma_channel m_transmit;
+  dma_channel m_receive;
   peripheral m_id;
   hal::stm32_generic::spi m_driver;
 };

@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// achievable_clock_rate() is pure arithmetic, so it runs on the host. It
-// never throws: requests outside the bus's range get the nearest rate.
+// Runs the generic SPI driver on the host. achievable_clock_rate() is pure
+// arithmetic. The transfers get ordinary memory as the peripheral's registers.
 
 #include <boost/ut.hpp>
 
@@ -100,9 +100,221 @@ void spi_test()
            hz(achievable_clock_rate(8 * MHz, 0 * Hz)));
   };
 }
+
+/// Memory in place of the SPI registers. The status says that the peripheral
+/// is always ready and never busy. The data register keeps what's written to
+/// it, so each byte sent is also the byte received, as if COPI and CIPO were
+/// connected.
+struct fake_registers
+{
+  static constexpr hal::u32 ready = 0b11;
+  static constexpr hal::u32 dma_enables = 0b11;
+
+  std::array<hal::u32, 9> words{};
+
+  fake_registers()
+  {
+    words[2] = ready;
+  }
+
+  [[nodiscard]] hal::u32 control_register2() const
+  {
+    return words[1];
+  }
+};
+
+/// A DMA channel that finishes each transfer at once, and records them
+struct fake_dma
+{
+  std::vector<std::string> transfers;
+  int stops = 0;
+  /// When true, transfers fail instead of finishing
+  bool fails = false;
+
+  void receive(hal::u32 volatile&,
+               std::span<hal::byte> p_buffer,
+               hal::notifier&)
+  {
+    std::ranges::fill(p_buffer, hal::byte{ 0xAA });
+    transfers.push_back(std::format("receive {}", p_buffer.size()));
+  }
+
+  void receive_discarding(hal::u32 volatile&,
+                          hal::byte&,
+                          std::size_t p_count,
+                          hal::notifier&)
+  {
+    transfers.push_back(std::format("discard {}", p_count));
+  }
+
+  void transmit(hal::u32 volatile&,
+                std::span<hal::byte const> p_data,
+                hal::notifier&)
+  {
+    transfers.push_back(std::format("transmit {}", p_data.size()));
+  }
+
+  void transmit_repeated(hal::u32 volatile&,
+                         hal::byte const& p_value,
+                         std::size_t p_count,
+                         hal::notifier&)
+  {
+    transfers.push_back(std::format("repeat {:02X} {}", p_value, p_count));
+  }
+
+  void stop()
+  {
+    stops++;
+  }
+
+  [[nodiscard]] std::size_t remaining() const
+  {
+    return fails ? 1 : 0;
+  }
+
+  [[nodiscard]] bool failed() const
+  {
+    return fails;
+  }
+};
+
+/// A waiter for transfers that never have to wait
+class idle_waiter final : public hal::waiter
+{
+private:
+  void driver_notify() noexcept override
+  {
+  }
+
+  void driver_wait() override
+  {
+  }
+
+  time_point driver_now() override
+  {
+    return time_point{};
+  }
+
+  bool driver_wait_until(time_point) override
+  {
+    return false;
+  }
+
+  void driver_sleep_for(hal::time_duration) override
+  {
+  }
+
+  void driver_clear() noexcept override
+  {
+  }
+};
+
+hal::waiter& provide_waiter()
+{
+  static idle_waiter waiter;
+  return waiter;
+}
+
+using strings = std::vector<std::string>;
+
+void transfer_test()
+{
+  using namespace boost::ut;
+
+  "a polled transfer sends, receives and adds filler bytes"_test = []() {
+    // Setup
+    fake_registers registers;
+    hal::stm32_generic::spi driver(registers.words.data());
+    std::array<hal::byte, 2> const sent{ 0x12, 0x34 };
+    std::array<hal::byte, 4> received{};
+
+    // Exercise
+    driver.transfer(sent, received, 0xF0);
+
+    // Verify
+    expect(received == std::array<hal::byte, 4>{ 0x12, 0x34, 0xF0, 0xF0 });
+  };
+
+  "a DMA transfer uses both channels for each run"_test = []() {
+    // Setup
+    fake_registers registers;
+    hal::stm32_generic::spi driver(registers.words.data());
+    fake_dma transmit;
+    fake_dma receive;
+    std::array<hal::byte, 2> const sent{ 0x12, 0x34 };
+    std::array<hal::byte, 5> received{};
+
+    // Exercise: 2 bytes both ways, then 3 bytes in with filler out
+    driver.transfer(sent, received, 0xF0, transmit, receive);
+
+    // Verify
+    expect(transmit.transfers == strings{ "transmit 2", "repeat F0 3" });
+    expect(receive.transfers == strings{ "receive 2", "receive 3" });
+    expect(that % 1 == transmit.stops);
+    expect(that % 1 == receive.stops);
+    expect(that % 0U ==
+           (registers.control_register2() & fake_registers::dma_enables));
+  };
+
+  "a DMA transfer without a receive buffer discards what arrives"_test = []() {
+    // Setup
+    fake_registers registers;
+    hal::stm32_generic::spi driver(registers.words.data());
+    fake_dma transmit;
+    fake_dma receive;
+    std::array<hal::byte, 3> const sent{};
+
+    // Exercise
+    driver.transfer(sent, {}, 0xFF, transmit, receive);
+
+    // Verify
+    expect(transmit.transfers == strings{ "transmit 3" });
+    expect(receive.transfers == strings{ "discard 3" });
+  };
+
+  "a long DMA transfer is split at 65,535 bytes"_test = []() {
+    // Setup
+    fake_registers registers;
+    hal::stm32_generic::spi driver(registers.words.data());
+    fake_dma transmit;
+    fake_dma receive;
+    std::vector<hal::byte> const sent(70'000);
+
+    // Exercise
+    driver.transfer(sent, {}, 0xFF, transmit, receive);
+
+    // Verify
+    expect(transmit.transfers == strings{ "transmit 65535", "transmit 4465" });
+    expect(receive.transfers == strings{ "discard 65535", "discard 4465" });
+    // The channels are only stopped at the end
+    expect(that % 1 == transmit.stops);
+  };
+
+  "a failed DMA transfer throws, and stops both channels"_test = []() {
+    // Setup
+    fake_registers registers;
+    hal::stm32_generic::spi driver(registers.words.data());
+    fake_dma transmit;
+    fake_dma receive;
+    receive.fails = true;
+    std::array<hal::byte, 3> const sent{};
+
+    // Exercise
+    expect(throws<hal::io_error>(
+      [&]() { driver.transfer(sent, {}, 0xFF, transmit, receive); }));
+
+    // Verify
+    expect(that % 1 == transmit.stops);
+    expect(that % 1 == receive.stops);
+    expect(that % 0U ==
+           (registers.control_register2() & fake_registers::dma_enables));
+  };
+}
 }  // namespace
 
 int main()
 {
+  hal::set_waiter_provider(&provide_waiter);
   spi_test();
+  transfer_test();
 }

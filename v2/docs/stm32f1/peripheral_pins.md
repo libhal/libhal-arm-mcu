@@ -25,9 +25,9 @@ These drivers always use the same pins for each peripheral.
 | `usart` | `usart1` | TX: PA9, RX: PA10 |
 | `usart` | `usart2` | TX: PA2, RX: PA3 |
 | `usart` | `usart3` | TX: PB10, RX: PB11 |
-| `spi` | `spi1` | SCK: PA5, CIPO: PA6, COPI: PA7 |
-| `spi` | `spi2` | SCK: PB13, CIPO: PB14, COPI: PB15 |
-| `spi` | `spi3` | SCK: PB3, CIPO: PB4, COPI: PB5 |
+| `polled_spi` and `dma_spi` | `spi1` | SCK: PA5, CIPO: PA6, COPI: PA7 |
+| `polled_spi` and `dma_spi` | `spi2` | SCK: PB13, CIPO: PB14, COPI: PB15 |
+| `polled_spi` and `dma_spi` | `spi3` | SCK: PB3, CIPO: PB4, COPI: PB5 |
 | `polled_i2c` and `dma_i2c` | `i2c1` | SCL: PB6, SDA: PB7 |
 | `polled_i2c` and `dma_i2c` | `i2c2` | SCL: PB10, SDA: PB11 |
 | `usb` | USB | D-: PA11, D+: PA12 |

@@ -172,12 +172,9 @@ export enum class dma_request : u8
  * so two drivers whose requests share a channel can't clobber each other's
  * transfers.
  *
- * A driver that only needs the channel during a transfer claims it with
- * `try_claim()` at the start of the transfer and falls back to moving bytes
- * itself if another driver holds it. That way peripherals that share a
- * channel can both use it, one transfer at a time. A driver that needs the
- * channel for its whole life, such as a USART receiving into a circular
- * buffer, claims it with the constructor.
+ * A channel has one owner at a time. A driver claims its channels when it is
+ * constructed and keeps them for as long as it lives, so an application that
+ * uses two drivers on one channel finds out when it starts.
  *
  * One-shot transfers notify a `hal::notifier` when they finish or fail, so
  * the driver can sleep with `hal::notifier::scope` while the bytes move.
@@ -190,7 +187,7 @@ export enum class dma_request : u8
  */
 export class dma_channel
 {
-  /// Only `try_claim()` can make one, so only it can call the constructor
+  /// Only `try_claim_any()` can make one, so only it can call the constructor
   /// that assumes the channel is already claimed.
   struct claimed_key
   {
@@ -225,20 +222,14 @@ public:
   dma_channel(dma_request p_request, cortex_m::interrupt_pointer p_handler);
 
   /**
-   * @brief Claim the channel for a request if it's free
-   *
-   * @param p_request - the peripheral request this channel will serve
-   * @return the claimed channel, or `std::nullopt` if a driver holds it
-   */
-  [[nodiscard]] static std::optional<dma_channel> try_claim(
-    dma_request p_request) noexcept;
-
-  /**
    * @brief Claim any free DMA1 channel, for memory to memory copies
    *
    * A copy uses no peripheral request, so it can run on any channel. Only
    * DMA1 channels are considered, since only high density and larger parts
    * have DMA2.
+   *
+   * Call it after constructing the drivers that need a certain channel, or it
+   * may take theirs.
    *
    * @return the claimed channel, or `std::nullopt` if every DMA1 channel is
    * held
@@ -246,10 +237,9 @@ public:
   [[nodiscard]] static std::optional<dma_channel> try_claim_any() noexcept;
 
   /**
-   * @brief Take over a channel that `try_claim()` or `try_claim_any()`
-   * already claimed
+   * @brief Take over a channel that `try_claim_any()` already claimed
    *
-   * Only they can call this, since only they can make a `claimed_key`.
+   * Only it can call this, since only it can make a `claimed_key`.
    *
    * @param p_index - the index of the claimed channel
    */

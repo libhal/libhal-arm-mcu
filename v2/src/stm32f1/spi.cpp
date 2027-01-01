@@ -91,6 +91,8 @@ struct spi_requests
   dma_request receive;
 };
 
+/// @throws hal::operation_not_supported - if `p_id` is not `spi1`, `spi2`,
+/// or `spi3`.
 spi_requests requests_for(peripheral p_id)
 {
   switch (p_id) {
@@ -100,23 +102,28 @@ spi_requests requests_for(peripheral p_id)
     case peripheral::spi2:
       return { .transmit = dma_request::spi2_tx,
                .receive = dma_request::spi2_rx };
-    default:
+    case peripheral::spi3:
       return { .transmit = dma_request::spi3_tx,
                .receive = dma_request::spi3_rx };
+    default:
+      throw hal::operation_not_supported(nullptr);
   }
 }
-}  // namespace
 
-spi::spi(peripheral p_id)
-  : m_id(p_id)
-  , m_driver(register_address(p_id))  // Rejects unsupported peripherals
+/**
+ * @brief Claim the peripheral and its pins, power it on and reset it
+ *
+ * @throws hal::device_or_resource_busy - if another driver has claimed the
+ * peripheral or one of its pins.
+ */
+void start_peripheral(peripheral p_id, void const* p_instance)
 {
   auto const pins = pins_for(p_id);
 
   // Claim every pin or none: check them all before claiming any.
   for (auto const& selected : std::array{ pins.clock, pins.cipo, pins.copi }) {
     if (is_pin_claimed(selected)) {
-      throw hal::device_or_resource_busy(this);
+      throw hal::device_or_resource_busy(p_instance);
     }
   }
   claim(p_id);
@@ -139,45 +146,83 @@ spi::spi(peripheral p_id)
   configure_pin(pins.copi, push_pull_alternative_output);
 }
 
-spi::~spi()
+/// Reset and release the pins, then disable, power off and release the
+/// peripheral
+void stop_peripheral(peripheral p_id)
 {
-  auto const pins = pins_for(m_id);
+  auto const pins = pins_for(p_id);
   for (auto const& selected : std::array{ pins.clock, pins.cipo, pins.copi }) {
     reset_pin(selected);
     release_pin(selected);
   }
-  // Disables the peripheral. m_driver doesn't touch the registers when it is
-  // destroyed after this.
-  reset_peripheral(m_id);
-  power_off(m_id);
-  release(m_id);
+  // Disables the peripheral. The generic driver doesn't touch the registers
+  // when it is destroyed after this.
+  reset_peripheral(p_id);
+  power_off(p_id);
+  release(p_id);
+}
+}  // namespace
+
+polled_spi::polled_spi(peripheral p_id)
+  : m_id(p_id)
+  , m_driver(register_address(p_id))  // Rejects unsupported peripherals
+{
+  start_peripheral(m_id, this);
 }
 
-void spi::driver_configure(hal::spi_settings const& p_settings)
+polled_spi::~polled_spi()
+{
+  stop_peripheral(m_id);
+}
+
+void polled_spi::driver_configure(hal::spi_settings const& p_settings)
 {
   m_driver.configure(p_settings, frequency(m_id));
 }
 
-hal::hertz spi::driver_clock_rate(hal::spi_settings const& p_settings)
+hal::hertz polled_spi::driver_clock_rate(hal::spi_settings const& p_settings)
 {
   return hal::stm32_generic::achievable_clock_rate(frequency(m_id),
                                                    p_settings.clock_rate);
 }
 
-void spi::driver_transfer(mem::scatter_span<hal::byte const> p_data_out,
-                          mem::scatter_span<hal::byte> p_data_in,
-                          hal::byte p_filler)
+void polled_spi::driver_transfer(mem::scatter_span<hal::byte const> p_data_out,
+                                 mem::scatter_span<hal::byte> p_data_in,
+                                 hal::byte p_filler)
 {
-  // Channels are claimed per transfer, so drivers whose requests share a
-  // channel take turns. If another driver holds either one, the transfer
-  // polls instead.
-  auto const requests = requests_for(m_id);
-  auto transmit = dma_channel::try_claim(requests.transmit);
-  auto receive = dma_channel::try_claim(requests.receive);
-  m_driver.transfer(p_data_out,
-                    p_data_in,
-                    p_filler,
-                    transmit.has_value() ? &*transmit : nullptr,
-                    receive.has_value() ? &*receive : nullptr);
+  m_driver.transfer(p_data_out, p_data_in, p_filler);
+}
+
+dma_spi::dma_spi(peripheral p_id)
+  // requests_for() rejects unsupported peripherals before anything is claimed.
+  : m_transmit(requests_for(p_id).transmit)
+  , m_receive(requests_for(p_id).receive)
+  , m_id(p_id)
+  , m_driver(register_address(p_id))
+{
+  start_peripheral(m_id, this);
+}
+
+dma_spi::~dma_spi()
+{
+  stop_peripheral(m_id);
+}
+
+void dma_spi::driver_configure(hal::spi_settings const& p_settings)
+{
+  m_driver.configure(p_settings, frequency(m_id));
+}
+
+hal::hertz dma_spi::driver_clock_rate(hal::spi_settings const& p_settings)
+{
+  return hal::stm32_generic::achievable_clock_rate(frequency(m_id),
+                                                   p_settings.clock_rate);
+}
+
+void dma_spi::driver_transfer(mem::scatter_span<hal::byte const> p_data_out,
+                              mem::scatter_span<hal::byte> p_data_in,
+                              hal::byte p_filler)
+{
+  m_driver.transfer(p_data_out, p_data_in, p_filler, m_transmit, m_receive);
 }
 }  // namespace hal::stm32f1::inline v2

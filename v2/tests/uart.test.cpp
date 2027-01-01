@@ -99,20 +99,38 @@ void idle_test()
   constexpr hal::u32 idle_status = 1U << 4U;
   constexpr hal::u32 receive_not_empty_status = 1U << 5U;
 
-  "take_idle() reports the idle status"_test = []() {
+  "handle_idle_interrupt() reports the idle status"_test = []() {
     // Setup
     fake_usart registers;
     hal::stm32_generic::uart uart(&registers, {});
+    uart.idle_interrupt(true);
 
     // Exercise + Verify
-    expect(not uart.take_idle());
+    expect(not uart.handle_idle_interrupt());
     registers.status = receive_not_empty_status;
-    expect(not uart.take_idle());
+    expect(not uart.handle_idle_interrupt());
     registers.status = idle_status;
-    expect(uart.take_idle());
+    expect(uart.handle_idle_interrupt());
     // Still idle while a byte waits for the DMA
     registers.status = idle_status | receive_not_empty_status;
-    expect(uart.take_idle());
+    expect(uart.handle_idle_interrupt());
+  };
+
+  "an idle line isn't reported while the interrupt is off"_test = []() {
+    // Setup
+    fake_usart registers;
+    hal::stm32_generic::uart uart(&registers, {});
+    registers.status = idle_status;
+
+    // Exercise + Verify
+    expect(not uart.idle_interrupt());
+    expect(not uart.handle_idle_interrupt());
+    uart.idle_interrupt(true);
+    expect(uart.idle_interrupt());
+    expect(uart.handle_idle_interrupt());
+    uart.idle_interrupt(false);
+    expect(not uart.idle_interrupt());
+    expect(not uart.handle_idle_interrupt());
   };
 
   "configure() leaves the idle interrupt as it was"_test = []() {
@@ -123,10 +141,10 @@ void idle_test()
     // Exercise
     uart.configure({}, 72 * MHz);
     auto const before = registers.control1;
-    uart.enable_idle_interrupt();
+    uart.idle_interrupt(true);
     uart.configure({}, 72 * MHz);
     auto const enabled = registers.control1;
-    uart.disable_idle_interrupt();
+    uart.idle_interrupt(false);
     uart.configure({}, 72 * MHz);
     auto const disabled = registers.control1;
 

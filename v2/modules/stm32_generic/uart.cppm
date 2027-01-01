@@ -182,10 +182,11 @@ public:
     auto const brr = compute_usart_brr(p_frequency, p_settings.baud_rate);
 
     auto& uart_reg = reg();
+    bool const idle_interrupt_enabled = idle_interrupt();
     uart_reg.control1 =
-      control_reg::control_settings1 |
-      (uart_reg.control1 &
-       hal::bit_value(0U).set<control_reg::idle_interrupt_enable>().get());
+      hal::bit_value<u32>(control_reg::control_settings1)
+        .insert<control_reg::idle_interrupt_enable>(idle_interrupt_enabled)
+        .get();
 
     // NOTE: We leave control settings 2 alone as it is for features beyond
     //       basic UART such as USART clock, USART port network (LIN), and
@@ -243,31 +244,63 @@ public:
   }
 
   /**
-   * @brief Raise the USART's interrupt each time the receive line goes idle
+   * @brief Turn the idle interrupt on or off
    *
-   * The line is idle once it has been quiet for one frame after a byte. An idle
-   * line from before this call is forgotten.
+   * While it's on, the USART raises its interrupt each time the receive line
+   * goes idle, which is once it has been quiet for one frame after a byte.
+   * Turning it on forgets an idle line from before.
    *
-   * The interrupt handler must call `take_idle()`, or it runs again at once.
+   * The USART's interrupt handler must call `handle_idle_interrupt()`.
+   *
+   * @param p_enable - true turns the interrupt on
    */
-  void enable_idle_interrupt()
+  void idle_interrupt(bool p_enable)
   {
-    std::ignore = take_idle();
-    bit_modify(reg().control1).set<control_reg::idle_interrupt_enable>();
-  }
-
-  /// Stop raising the USART's interrupt when the receive line goes idle
-  void disable_idle_interrupt()
-  {
-    bit_modify(reg().control1).clear<control_reg::idle_interrupt_enable>();
+    if (p_enable) {
+      std::ignore = clear_idle();
+    }
+    bit_modify(reg().control1)
+      .insert<control_reg::idle_interrupt_enable>(p_enable);
   }
 
   /**
-   * @brief Check whether the receive line has gone idle, and clear the status
+   * @brief Whether the idle interrupt is on
+   *
+   * @return true - the USART raises its interrupt when the receive line goes
+   * idle
+   */
+  [[nodiscard]] bool idle_interrupt()
+  {
+    return bit_is_set<control_reg::idle_interrupt_enable>(reg().control1);
+  }
+
+  /**
+   * @brief Handle the idle interrupt, from the USART's interrupt handler
+   *
+   * Call it each time the handler runs, for any reason. It finds out whether
+   * the line went idle, and lets the USART report the next time. Nothing else
+   * needs to call it.
+   *
+   * ```cpp
+   * void usart1_handler()
+   * {
+   *   if (usart1.handle_idle_interrupt()) {
+   *     // The receive line went idle
+   *   }
+   * }
+   * ```
    *
    * @return true - the line went idle since the last call
+   * @return false - the line didn't go idle, or the idle interrupt is off
    */
-  [[nodiscard]] bool take_idle()
+  [[nodiscard]] bool handle_idle_interrupt()
+  {
+    return idle_interrupt() and clear_idle();
+  }
+
+private:
+  /// Clear the idle status, and return whether it was set
+  [[nodiscard]] bool clear_idle()
   {
     auto& uart_reg = reg();
     // Reading the status register and then the data register clears the idle
@@ -282,12 +315,11 @@ public:
     // If a byte is waiting, the DMA is about to read it, and that clears the
     // idle status as well.
     if (not bit_is_set<status_reg::receive_not_empty>(status)) {
-      static_cast<void>(uart_reg.data);
+      std::ignore = uart_reg.data;
     }
     return true;
   }
 
-private:
   void configure_format(hal::serial::settings const& p_settings)
   {
     constexpr auto parity_selection = bit_mask::from<9>();

@@ -157,9 +157,6 @@ struct receive_subscriber
 {
   hal::serial_receive_callback* volatile callback = nullptr;
   hal::stm32_generic::uart* uart = nullptr;
-  /// Whether the subscriber asked for `idle`. `high_water` needs no flag: the
-  /// DMA only reports half filled buffers if the subscriber asked for them.
-  bool reports_idle = false;
   /// Set when the DMA has filled another half of the receive buffer
   std::atomic<bool> half_filled = false;
 };
@@ -174,8 +171,7 @@ constinit std::array<receive_subscriber, 3> subscribers{};
   if (callback == nullptr) {
     return;
   }
-  bool const idle =
-    p_subscriber.reports_idle and p_subscriber.uart->take_idle();
+  bool const idle = p_subscriber.uart->handle_idle_interrupt();
   bool const high_water =
     p_subscriber.half_filled.exchange(false, std::memory_order_relaxed);
   if (idle and high_water) {
@@ -259,7 +255,6 @@ void usart::interrupt::driver_on_receive(
   }
 
   subscriber.uart = &m_usart->m_uart;
-  subscriber.reports_idle = p_events & hal::serial_event::idle;
   subscriber.half_filled.store(false, std::memory_order_relaxed);
   // Everything else is in place before the interrupt can see the callback
   std::atomic_signal_fence(std::memory_order_seq_cst);
@@ -269,15 +264,15 @@ void usart::interrupt::driver_on_receive(
   if (p_events & hal::serial_event::high_water) {
     m_usart->m_receive_dma.interrupt_each_half(interrupts.dma_handler);
   }
-  if (subscriber.reports_idle) {
-    m_usart->m_uart.enable_idle_interrupt();
+  if (p_events & hal::serial_event::idle) {
+    m_usart->m_uart.idle_interrupt(true);
   }
 }
 
 void usart::interrupt::driver_clear_receive() noexcept
 {
   auto const interrupts = interrupts_for(m_usart->m_id);
-  m_usart->m_uart.disable_idle_interrupt();
+  m_usart->m_uart.idle_interrupt(false);
   m_usart->m_receive_dma.interrupt_each_lap();
   cortex_m::disable_interrupt(interrupts.interrupt);
   interrupts.subscriber->callback = nullptr;

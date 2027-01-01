@@ -24,11 +24,11 @@ namespace {
 class receive_waker final : public hal::serial_receive_callback
 {
 public:
-  /// Sleep until `p_done()` returns true, checking it after each event
-  void sleep_until(hal::callable<bool()> auto p_done)
+  /// Sleep while `p_condition()` returns true, checking it after each event
+  void wait_while(hal::callable<bool()> auto p_condition)
   {
     hal::notifier::scope waiting(m_notifier, hal::notifier::no_disarm{});
-    while (not p_done()) {
+    while (p_condition()) {
       waiting.wait();
     }
   }
@@ -64,7 +64,7 @@ void application()
   auto position = console->receive_count();
 
   while (true) {
-    waker.sleep_until([&] { return console->receive_count() != position; });
+    waker.wait_while([&] { return console->receive_count() == position; });
 
     // Unsigned subtraction gives the number of unread bytes even when the count
     // wraps.

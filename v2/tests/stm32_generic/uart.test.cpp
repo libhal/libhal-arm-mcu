@@ -76,9 +76,88 @@ void uart_test()
     expect(that % 0xFFFF == compute_usart_brr(65'535 * kHz, 1'000 * Hz));
   };
 }
+
+/// Plain memory laid out like the USART's registers. Reading the data register
+/// doesn't clear any status here, unlike on the hardware.
+struct fake_usart
+{
+  hal::u32 volatile status = 0;
+  hal::u32 volatile data = 0;
+  hal::u32 volatile baud_rate = 0;
+  hal::u32 volatile control1 = 0;
+  hal::u32 volatile control2 = 0;
+  hal::u32 volatile control3 = 0;
+  hal::u32 volatile guard_time_and_prescale = 0;
+};
+
+void idle_test()
+{
+  using namespace boost::ut;
+  using namespace mp_units::si::unit_symbols;
+
+  constexpr hal::u32 idle_interrupt_enable = 1U << 4U;
+  constexpr hal::u32 idle_status = 1U << 4U;
+  constexpr hal::u32 receive_not_empty_status = 1U << 5U;
+
+  "handle_idle_interrupt() reports the idle status"_test = []() {
+    // Setup
+    fake_usart registers;
+    hal::stm32_generic::uart uart(&registers, {});
+    uart.idle_interrupt(true);
+
+    // Exercise + Verify
+    expect(not uart.handle_idle_interrupt());
+    registers.status = receive_not_empty_status;
+    expect(not uart.handle_idle_interrupt());
+    registers.status = idle_status;
+    expect(uart.handle_idle_interrupt());
+    // Still idle while a byte waits for the DMA
+    registers.status = idle_status | receive_not_empty_status;
+    expect(uart.handle_idle_interrupt());
+  };
+
+  "an idle line isn't reported while the interrupt is off"_test = []() {
+    // Setup
+    fake_usart registers;
+    hal::stm32_generic::uart uart(&registers, {});
+    registers.status = idle_status;
+
+    // Exercise + Verify
+    expect(not uart.idle_interrupt());
+    expect(not uart.handle_idle_interrupt());
+    uart.idle_interrupt(true);
+    expect(uart.idle_interrupt());
+    expect(uart.handle_idle_interrupt());
+    uart.idle_interrupt(false);
+    expect(not uart.idle_interrupt());
+    expect(not uart.handle_idle_interrupt());
+  };
+
+  "configure() leaves the idle interrupt as it was"_test = []() {
+    // Setup
+    fake_usart registers;
+    hal::stm32_generic::uart uart(&registers, {});
+
+    // Exercise
+    uart.configure({}, 72 * MHz);
+    auto const before = registers.control1;
+    uart.idle_interrupt(true);
+    uart.configure({}, 72 * MHz);
+    auto const enabled = registers.control1;
+    uart.idle_interrupt(false);
+    uart.configure({}, 72 * MHz);
+    auto const disabled = registers.control1;
+
+    // Verify
+    expect(that % 0U == (before & idle_interrupt_enable));
+    expect(that % (before | idle_interrupt_enable) == enabled);
+    expect(that % before == disabled);
+  };
+}
 }  // namespace
 
 int main()
 {
   uart_test();
+  idle_test();
 }

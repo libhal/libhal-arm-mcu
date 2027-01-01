@@ -121,10 +121,10 @@ public:
    * @brief Construct a waiter and install it as the waiter of every context.
    *
    * After construction, `hal::current_waiter()` returns this waiter, so
-   * construct it before any driver that blocks. Drivers keep a pointer to the
-   * waiter that was current when they were constructed, so this waiter must
-   * outlive every driver that can block or notify. In practice that means it
-   * needs static storage.
+   * construct it before anything waits. Drivers get the current waiter at the
+   * start of each operation, and an interrupt can notify it until that
+   * operation ends, so this waiter must outlive every operation that waits. In
+   * practice that means it needs static storage.
    *
    * @param p_timer - timer used to end timeouts and `sleep_for()` durations.
    * The waiter registers its own callback with it, so it must not already have

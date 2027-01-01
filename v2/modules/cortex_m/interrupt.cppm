@@ -152,6 +152,12 @@ void nvic_disable_irq(irq_t p_irq)
   *interrupt_clear = register_bit(p_irq);
 }
 
+void nvic_pend_irq(irq_t p_irq)
+{
+  auto* interrupt_pend = &nvic->ispr[register_index(p_irq)];
+  *interrupt_pend = register_bit(p_irq);
+}
+
 /// @endcond
 
 /**
@@ -352,6 +358,40 @@ export void disable_interrupt(irq_t p_irq)
 export void disable_interrupt(irq_enum auto p_irq)
 {
   disable_interrupt(static_cast<irq_t>(p_irq));
+}
+
+/**
+ * @brief Run an interrupt's handler, as if its hardware had raised it
+ *
+ * The handler runs as soon as the interrupt's priority allows. If the interrupt
+ * is disabled, the handler runs once it is enabled.
+ *
+ * Use it to move work from one interrupt into another, so that only one of
+ * them, with one priority, does that work.
+ *
+ * @param p_irq - irq to run. If the value is below 0 or beyond the range of the
+ * interrupt vector table, then this function does nothing.
+ */
+export void pend_interrupt(irq_t p_irq)
+{
+  if (not is_valid_irq_request(p_irq) or p_irq < 0) {
+    return;
+  }
+
+  nvic_pend_irq(p_irq);
+}
+
+/**
+ * @brief Run an interrupt's handler, as if its hardware had raised it
+ *
+ * Performs the same work as `pend_interrupt` using the `irq_t` type, but
+ * allows enum class types to be passed.
+ *
+ * @param p_irq - enumeration typed irq number
+ */
+export void pend_interrupt(irq_enum auto p_irq)
+{
+  pend_interrupt(static_cast<irq_t>(p_irq));
 }
 
 /**

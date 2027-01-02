@@ -315,7 +315,8 @@ private:
     // If a byte is waiting, the DMA is about to read it, and that clears the
     // idle status as well.
     if (not bit_is_set<status_reg::receive_not_empty>(status)) {
-      std::ignore = uart_reg.data;
+      // Not std::ignore, which takes a reference and never reads the register
+      [[maybe_unused]] u32 const data = uart_reg.data;
     }
     return true;
   }

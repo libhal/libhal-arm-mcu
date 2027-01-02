@@ -56,6 +56,56 @@ struct flash_t
 /// Pointer to the flash control register
 flash_t* flash = reinterpret_cast<flash_t*>(0x4002'2000);
 
+namespace {
+/// Power control register, PWR_CR (RM0008 section 5.4.1)
+// NOLINTNEXTLINE(performance-no-int-to-ptr)
+auto* const power_control = reinterpret_cast<u32 volatile*>(0x4000'7000);
+
+/// Applies the low speed oscillator and RTC settings, which are in the backup
+/// domain. That domain keeps its settings through a reset, and through a power
+/// loss if VBAT has a supply.
+void configure_rtc_clock(clock_tree const& p_clock_tree)
+{
+  // Step 1. Allow writes to the backup domain, which ignores them after a
+  //         reset. They stay allowed, because the RTC needs that to run from
+  //         the high speed external oscillator (RM0008 section 7.2.8).
+  constexpr auto backup_write_enable = bit_mask::from<8>();
+  power_on(peripheral::power);
+  power_on(peripheral::backup_clock);
+  bit_modify(*power_control).set<backup_write_enable>();
+  // The two registers are on different buses. Reading this one back makes sure
+  // that its write has finished before the backup domain is written.
+  [[maybe_unused]] u32 const read_back = *power_control;
+
+  // Step 2. Once the RTC has a source, only a reset of the backup domain can
+  //         change it. The reset also clears the RTC's time and the backup
+  //         registers, so only do it if the source has to change.
+  auto const source = value(p_clock_tree.rtc.source);
+  auto const current_source =
+    bit_extract<rtc_register::rtc_source_select>(rtc_register::reg().get());
+  constexpr auto no_clock = value(rtc_source::no_clock);
+  if (source != no_clock and current_source != no_clock and
+      source != current_source) {
+    rtc_register::reg().set(rtc_register::backup_domain_reset);
+    rtc_register::reg().clear(rtc_register::backup_domain_reset);
+  }
+
+  // Step 3. Start the oscillators. The crystal takes seconds to start, so don't
+  //         wait for it: the hardware holds its clock back until it's stable.
+  if (p_clock_tree.rtc.source == rtc_source::low_speed_internal) {
+    constexpr auto internal_oscillator_enable = bit_mask::from<0>();
+    bit_modify(rcc->csr).set<internal_oscillator_enable>();
+  }
+  bool const has_crystal = p_clock_tree.low_speed_external > 0 * Hz;
+  rtc_register::reg().insert<rtc_register::low_speed_osc_enable>(has_crystal);
+
+  // Step 4. Set the RTC's source and turn its clock on or off
+  rtc_register::reg()
+    .insert<rtc_register::rtc_source_select>(source)
+    .insert<rtc_register::rtc_enable>(p_clock_tree.rtc.enable);
+}
+}  // namespace
+
 /// @attention If configuration of the system clocks is desired, one should
 ///            consult the user manual of the target MCU in use to determine
 ///            the valid clock configuration values that can/should be used.
@@ -79,12 +129,6 @@ void configure_clocks(clock_tree p_clock_tree)
   clock_configuration::reg().insert<clock_configuration::system_clock_select>(
     value(system_clock_select::high_speed_internal));
 
-  // Step 1.4 Reset RTC clock registers
-  rtc_register::reg().set(rtc_register::backup_domain_reset);
-
-  // Manually clear the RTC reset bit
-  rtc_register::reg().clear(rtc_register::backup_domain_reset);
-
   // =========================================================================
   // Step 2. Disable PLL and external clock sources
   // =========================================================================
@@ -103,16 +147,6 @@ void configure_clocks(clock_tree p_clock_tree)
 
     while (not bit_is_set<clock_control::external_osc_ready>(
       clock_control::reg().get())) {
-      continue;
-    }
-  }
-
-  // Step 3.2 Enable Low speed external Oscillator
-  if (p_clock_tree.low_speed_external > 1 * MHz) {
-    rtc_register::reg().set(rtc_register::low_speed_osc_enable);
-
-    while (not bit_is_set<rtc_register::low_speed_osc_ready>(
-      rtc_register::reg().get())) {
       continue;
     }
   }
@@ -210,11 +244,8 @@ void configure_clocks(clock_tree p_clock_tree)
     continue;
   }
 
-  rtc_register::reg()
-    // Step 7.3 Set the RTC oscillator source
-    .insert<rtc_register::rtc_source_select>(value(p_clock_tree.rtc.source))
-    // Step 7.4 Enable/Disable the RTC
-    .insert<rtc_register::rtc_enable>(p_clock_tree.rtc.enable);
+  // Step 7.3 Set the low speed oscillators and the RTC's clock
+  configure_rtc_clock(p_clock_tree);
 
   // =========================================================================
   // Step 8. Remember the externally-supplied oscillator frequencies

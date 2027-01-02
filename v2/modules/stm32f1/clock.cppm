@@ -85,8 +85,6 @@ struct rtc_register
   static constexpr auto rtc_enable = bit_mask::from<15>();
   /// Selects the clock source for the RTC
   static constexpr auto rtc_source_select = bit_mask::from<8, 9>();
-  /// Indicates if the LSE is ready for use
-  static constexpr auto low_speed_osc_ready = bit_mask::from<1>();
   /// Used to enable the LSE
   static constexpr auto low_speed_osc_enable = bit_mask::from<0>();
 
@@ -177,8 +175,8 @@ export enum class pll_multiply : u8
 export enum class rtc_source : u8
 {
   no_clock = 0b00,
-  low_speed_internal = 0b01,
-  low_speed_external = 0b10,
+  low_speed_external = 0b01,
+  low_speed_internal = 0b10,
   high_speed_external_divided_by_128 = 0b11,
 };
 
@@ -204,7 +202,12 @@ export struct clock_tree
   /// Defines the frequency of the high speed external clock signal
   hal::hertz high_speed_external = 0 * mp_units::si::unit_symbols::MHz;
 
-  /// Defines the frequency of the low speed external clock signal.
+  /// Defines the frequency of the low speed external crystal, normally
+  /// 32.768 kHz. Leave it at 0 if there's no crystal.
+  ///
+  /// configure_clocks() starts the crystal but doesn't wait for it. It can take
+  /// seconds to start, and an RTC that uses it starts counting once it's
+  /// stable.
   hal::hertz low_speed_external = 0 * mp_units::si::unit_symbols::MHz;
 
   /// Defines the configuration of the PLL
@@ -233,6 +236,10 @@ export struct clock_tree
   system_clock_select system_clock = system_clock_select::high_speed_internal;
 
   /// Defines the configuration for the RTC
+  ///
+  /// The RTC keeps its time and source through a reset. Changing it from one
+  /// source to another clears its time and the backup registers, because the
+  /// hardware has no other way to do it.
   struct rtc_t
   {
     /// Enable this clock source when applying the configuration.
